@@ -1,0 +1,251 @@
+<div class="page">
+  <app-page-header
+    eyebrow="Inteligência artificial"
+    heading="Assistente"
+    description="Converse por texto ou voz. Toda operação financeira só é executada após sua confirmação."
+  >
+    <div class="header-actions">
+      <span class="session-pill" title="Sessão atual">Sessão: {{ sessionId() }}</span>
+      <button
+        type="button"
+        class="btn btn--ghost btn--sm"
+        (click)="clearSession()"
+        [disabled]="clearing() || loadingHistory()"
+      >
+        <ng-icon name="lucideTrash2" size="15" aria-hidden="true" />
+        Limpar conversa
+      </button>
+    </div>
+  </app-page-header>
+
+  @if (error(); as errorMessage) {
+    <div class="callout callout--warning" role="alert">
+      <ng-icon name="lucideCircleAlert" size="18" aria-hidden="true" />
+      <span>{{ errorMessage }}</span>
+    </div>
+  }
+
+  <div class="assistant-grid">
+    <app-card heading="Conversa" subtitle="Histórico da sessão e respostas do assistente">
+      <span card-actions class="badge badge--primary">
+        <span class="status-dot" aria-hidden="true"></span>
+        IA local
+      </span>
+
+      <div class="chat">
+        <div
+          class="messages"
+          #messagesPanel
+          aria-live="polite"
+          aria-label="Mensagens do assistente"
+        >
+          @if (loadingHistory()) {
+            <div class="state" role="status">
+              <app-spinner size="sm" label="Carregando histórico" />
+              <span>Carregando histórico...</span>
+            </div>
+          } @else if (messages().length === 0) {
+            <app-empty-state
+              icon="lucideSparkles"
+              heading="Comece uma conversa"
+              description="Peça um resumo, consulte gastos ou registre uma transação. O assistente vai pedir confirmação antes de salvar."
+            />
+          } @else {
+            @for (message of messages(); track trackMessage($index, message)) {
+              <article
+                class="message"
+                [class.message--user]="message.role === 'USER'"
+                [class.message--assistant]="message.role === 'ASSISTANT'"
+              >
+                <div class="message__avatar" aria-hidden="true">
+                  <ng-icon
+                    [name]="message.role === 'USER' ? 'lucideUser' : 'lucideBot'"
+                    size="16"
+                  />
+                </div>
+                <div class="message__bubble">
+                  <p class="message__role">{{ message.role === 'USER' ? 'Você' : 'Assistente' }}</p>
+                  <p class="message__content">{{ message.content }}</p>
+                  @if (message.createdAt) {
+                    <time class="message__time" [attr.datetime]="message.createdAt">{{
+                      message.createdAt | date: 'dd/MM HH:mm'
+                    }}</time>
+                  }
+                </div>
+              </article>
+            }
+          }
+
+          @if (sending()) {
+            <div class="message message--assistant message--pending">
+              <div class="message__avatar" aria-hidden="true">
+                <ng-icon name="lucideBot" size="16" />
+              </div>
+              <div class="message__bubble">
+                <p class="message__role">Assistente</p>
+                <p class="message__content message__content--muted">
+                  <app-spinner size="sm" label="Assistente pensando" />
+                  Pensando...
+                </p>
+              </div>
+            </div>
+          }
+        </div>
+
+        @if (pendingAction(); as action) {
+          <section class="pending-action" aria-label="Confirmação de operação">
+            <div class="pending-action__header">
+              <div>
+                <p class="pending-action__eyebrow">Confirmação necessária</p>
+                <h3 class="pending-action__title">Prévia da transação</h3>
+              </div>
+              <span
+                class="badge"
+                [class.badge--income]="action.preview.type === 'INCOME'"
+                [class.badge--expense]="action.preview.type === 'EXPENSE'"
+              >
+                {{ actionTypeLabel(action) }}
+              </span>
+            </div>
+
+            <dl class="pending-action__grid">
+              <div>
+                <dt>Valor</dt>
+                <dd>{{ formatAmount(action) }}</dd>
+              </div>
+              <div>
+                <dt>Categoria</dt>
+                <dd>{{ action.preview.categoryName }}</dd>
+              </div>
+              <div>
+                <dt>Data</dt>
+                <dd>{{ formatActionDate(action) }}</dd>
+              </div>
+              <div class="pending-action__wide">
+                <dt>Descrição</dt>
+                <dd>{{ action.preview.description || '—' }}</dd>
+              </div>
+            </dl>
+
+            <p class="pending-action__note">
+              <ng-icon name="lucideCircleAlert" size="14" aria-hidden="true" />
+              Nada será salvo sem sua confirmação.
+            </p>
+
+            <div class="pending-action__actions">
+              <button
+                type="button"
+                class="btn btn--primary btn--sm"
+                (click)="confirmPendingAction()"
+                [disabled]="confirming() || cancelling()"
+              >
+                @if (confirming()) {
+                  Confirmando...
+                } @else {
+                  Confirmar
+                }
+              </button>
+              <button
+                type="button"
+                class="btn btn--secondary btn--sm"
+                (click)="cancelPendingAction()"
+                [disabled]="confirming() || cancelling()"
+              >
+                Cancelar
+              </button>
+            </div>
+          </section>
+        }
+
+        <form class="composer" (ngSubmit)="sendMessage()">
+          <label class="field composer__field">
+            <span class="field__label">Mensagem</span>
+            <textarea
+              class="input composer__input"
+              rows="3"
+              [formControl]="messageControl"
+              placeholder="Ex.: Registre uma despesa de 85 reais com alimentação"
+              aria-label="Mensagem para o assistente"
+            ></textarea>
+          </label>
+
+          <div class="composer__footer">
+            <div class="composer__tools">
+              <button
+                type="button"
+                class="btn btn--ghost btn--sm"
+                (click)="toggleListening()"
+                [disabled]="!speechSupported() || sending()"
+                [attr.aria-pressed]="listening()"
+                [attr.title]="
+                  speechSupported() ? 'Usar microfone' : 'Voz não suportada neste navegador'
+                "
+              >
+                <ng-icon
+                  [name]="listening() ? 'lucideMicOff' : 'lucideMic'"
+                  size="16"
+                  aria-hidden="true"
+                />
+                {{ listening() ? 'Ouvindo...' : 'Voz' }}
+              </button>
+
+              <button
+                type="button"
+                class="btn btn--ghost btn--sm"
+                (click)="toggleSpeakReplies()"
+                [disabled]="!speechSynthesisSupported()"
+                [attr.aria-pressed]="speakReplies()"
+              >
+                <ng-icon
+                  [name]="speakReplies() ? 'lucideVolume2' : 'lucideVolumeX'"
+                  size="16"
+                  aria-hidden="true"
+                />
+                {{ speakReplies() ? 'Ler respostas: ligado' : 'Ler respostas: desligado' }}
+              </button>
+            </div>
+
+            <button type="submit" class="btn btn--primary" [disabled]="!canSend()">
+              <ng-icon name="lucideSend" size="16" aria-hidden="true" />
+              Enviar
+            </button>
+          </div>
+
+          @if (voiceError(); as voiceErrorMessage) {
+            <p class="field__error" role="status">{{ voiceErrorMessage }}</p>
+          } @else if (!speechSupported()) {
+            <p class="field__hint">
+              Ditado por voz indisponível neste navegador. O chat por texto funciona normalmente.
+            </p>
+          }
+        </form>
+      </div>
+    </app-card>
+
+    <app-card heading="Comandos de exemplo" subtitle="Clique para preencher">
+      <ul class="command-list">
+        @for (command of suggestions; track command) {
+          <li>
+            <button
+              type="button"
+              class="command-button"
+              (click)="sendSuggestion(command)"
+              [disabled]="sending()"
+            >
+              <ng-icon name="lucideChevronRight" size="14" aria-hidden="true" />
+              <span>{{ command }}</span>
+            </button>
+          </li>
+        }
+      </ul>
+
+      <div class="assistant-note">
+        <p class="assistant-note__title">Como funciona</p>
+        <p class="assistant-note__text">
+          A IA interpreta o comando, mas transações só são salvas quando você confirma a prévia.
+          Tudo roda localmente (Ollama), sem custo.
+        </p>
+      </div>
+    </app-card>
+  </div>
+</div>

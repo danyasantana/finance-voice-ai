@@ -1,0 +1,346 @@
+<div class="page">
+  <app-page-header
+    eyebrow="Movimentações"
+    heading="Transações"
+    description="Registre receitas e despesas, filtre por período e categoria e acompanhe cada lançamento."
+  >
+    <button
+      type="button"
+      class="btn btn--secondary btn--sm"
+      [disabled]="loading()"
+      (click)="refresh()"
+    >
+      <ng-icon name="lucideRefreshCw" size="16" aria-hidden="true" />
+      Atualizar
+    </button>
+  </app-page-header>
+
+  @if (feedback(); as feedbackMessage) {
+    <div class="callout callout--success" role="status">
+      <ng-icon name="lucideCircleCheck" size="18" aria-hidden="true" />
+      <span>{{ feedbackMessage }}</span>
+    </div>
+  }
+
+  @if (listError(); as errorMessage) {
+    <div class="callout callout--warning" role="alert">
+      <ng-icon name="lucideCircleAlert" size="18" aria-hidden="true" />
+      <span>{{ errorMessage }}</span>
+    </div>
+  }
+
+  <div class="transactions-layout">
+    <app-card heading="Histórico" [subtitle]="resultsLabel()">
+      <span card-actions class="badge">Página {{ page() + 1 }}</span>
+
+      <form class="filters" [formGroup]="filters" (ngSubmit)="applyFilters()">
+        <div class="filters__grid">
+          <label class="field filters__search">
+            <span class="field__label">Buscar</span>
+            <input
+              class="input"
+              type="search"
+              formControlName="q"
+              placeholder="Descrição ou categoria"
+              autocomplete="off"
+            />
+          </label>
+
+          <label class="field">
+            <span class="field__label">De</span>
+            <input class="input" type="date" formControlName="from" />
+          </label>
+
+          <label class="field">
+            <span class="field__label">Até</span>
+            <input class="input" type="date" formControlName="to" />
+          </label>
+
+          <label class="field">
+            <span class="field__label">Tipo</span>
+            <select class="select" formControlName="type" (change)="onFilterTypeChange()">
+              <option value="">Todos</option>
+              <option value="INCOME">Receitas</option>
+              <option value="EXPENSE">Despesas</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span class="field__label">Categoria</span>
+            <select class="select" formControlName="categoryId">
+              <option value="">Todas</option>
+              @for (category of filterCategories(); track category.id) {
+                <option [value]="category.id">
+                  {{ category.name
+                  }}{{ filters.controls.type.value ? '' : ' · ' + typeLabel(category.type) }}
+                </option>
+              }
+            </select>
+          </label>
+        </div>
+
+        <div class="filters__actions">
+          <button
+            type="button"
+            class="btn btn--ghost btn--sm"
+            [disabled]="loading()"
+            (click)="clearFilters()"
+          >
+            <ng-icon name="lucideRotateCcw" size="15" aria-hidden="true" />
+            Limpar
+          </button>
+          <button type="submit" class="btn btn--primary btn--sm" [disabled]="loading()">
+            <ng-icon name="lucideSearch" size="15" aria-hidden="true" />
+            Filtrar
+          </button>
+        </div>
+      </form>
+
+      <div class="transactions-list" [attr.aria-busy]="loading()">
+        @if (loading()) {
+          <div class="state" role="status">
+            <app-spinner size="sm" label="Carregando transações" />
+            <span>Carregando transações...</span>
+          </div>
+        } @else if (transactions().length === 0) {
+          <app-empty-state
+            icon="lucideReceiptText"
+            heading="Nenhuma transação encontrada"
+            [description]="
+              hasActiveFilters()
+                ? 'Ajuste os filtros ou limpe a busca para ver outros lançamentos.'
+                : 'Registre sua primeira receita ou despesa no formulário ao lado.'
+            "
+          />
+        } @else {
+          <ul class="txn-list">
+            @for (transaction of transactions(); track transaction.id) {
+              <li class="txn">
+                <span
+                  class="badge txn__type"
+                  [class.badge--income]="transaction.type === 'INCOME'"
+                  [class.badge--expense]="transaction.type === 'EXPENSE'"
+                >
+                  {{ typeLabel(transaction.type) }}
+                </span>
+
+                <div class="txn__desc">
+                  <p class="txn__title">{{ descriptionLabel(transaction) }}</p>
+                  <p class="txn__category">{{ transaction.categoryName }}</p>
+                </div>
+
+                <time class="txn__date" [attr.datetime]="transaction.transactionDate">
+                  {{ dateLabel(transaction) }}
+                </time>
+
+                <span
+                  class="txn__amount"
+                  [class.is-income]="transaction.type === 'INCOME'"
+                  [class.is-expense]="transaction.type === 'EXPENSE'"
+                >
+                  {{ amountLabel(transaction) }}
+                </span>
+
+                <div class="txn__actions">
+                  @if (pendingDeleteId() === transaction.id) {
+                    <span class="txn__confirm" role="group" aria-label="Confirmar exclusão">
+                      <span class="txn__confirm-label">Excluir?</span>
+                      <button
+                        type="button"
+                        class="btn btn--danger btn--sm"
+                        [disabled]="deletingId() === transaction.id"
+                        (click)="confirmDelete()"
+                      >
+                        Sim
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn--ghost btn--sm"
+                        [disabled]="deletingId() === transaction.id"
+                        (click)="cancelDelete()"
+                      >
+                        Não
+                      </button>
+                    </span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="btn btn--ghost btn--icon btn--sm"
+                      [attr.aria-label]="'Excluir transação ' + descriptionLabel(transaction)"
+                      title="Excluir transação"
+                      (click)="requestDelete(transaction.id)"
+                    >
+                      <ng-icon name="lucideTrash2" size="16" aria-hidden="true" />
+                    </button>
+                  }
+                </div>
+              </li>
+            }
+          </ul>
+
+          <footer class="pagination">
+            <span class="pagination__label">{{ pageLabel() }}</span>
+            <div class="pagination__controls">
+              <button
+                type="button"
+                class="btn btn--secondary btn--sm"
+                [disabled]="page() === 0 || loading()"
+                (click)="previousPage()"
+              >
+                <ng-icon name="lucideChevronLeft" size="15" aria-hidden="true" />
+                Anterior
+              </button>
+              <button
+                type="button"
+                class="btn btn--secondary btn--sm"
+                [disabled]="page() >= totalPages() - 1 || loading()"
+                (click)="nextPage()"
+              >
+                Próxima
+                <ng-icon name="lucideChevronRight" size="15" aria-hidden="true" />
+              </button>
+            </div>
+          </footer>
+        }
+      </div>
+    </app-card>
+
+    <div class="transactions-side">
+      <app-card heading="Nova transação" subtitle="Registre uma receita ou despesa">
+        <form class="create-form" [formGroup]="createForm" (ngSubmit)="submitCreate()">
+          <fieldset class="type-toggle">
+            <legend class="field__label">Tipo</legend>
+            <label
+              class="type-option"
+              [class.is-active]="createForm.controls.type.value === 'EXPENSE'"
+            >
+              <input
+                type="radio"
+                formControlName="type"
+                value="EXPENSE"
+                (change)="onCreateTypeChange()"
+              />
+              <ng-icon name="lucideTrendingDown" size="16" aria-hidden="true" />
+              Despesa
+            </label>
+            <label
+              class="type-option"
+              [class.is-active]="createForm.controls.type.value === 'INCOME'"
+            >
+              <input
+                type="radio"
+                formControlName="type"
+                value="INCOME"
+                (change)="onCreateTypeChange()"
+              />
+              <ng-icon name="lucideTrendingUp" size="16" aria-hidden="true" />
+              Receita
+            </label>
+          </fieldset>
+
+          <label class="field">
+            <span class="field__label">Valor</span>
+            <input
+              class="input"
+              type="number"
+              formControlName="amount"
+              min="0.01"
+              step="0.01"
+              inputmode="decimal"
+              placeholder="0,00"
+              [attr.aria-invalid]="showFieldError('amount')"
+            />
+            @if (showFieldError('amount')) {
+              <span class="field__error">Informe um valor maior que zero.</span>
+            }
+          </label>
+
+          <label class="field">
+            <span class="field__label">Descrição <span class="field__hint">(opcional)</span></span>
+            <input
+              class="input"
+              type="text"
+              formControlName="description"
+              maxlength="255"
+              placeholder="Ex.: Mercado, salário, aluguel"
+              autocomplete="off"
+            />
+          </label>
+
+          <label class="field">
+            <span class="field__label">Categoria</span>
+            <select
+              class="select"
+              formControlName="categoryId"
+              [attr.aria-invalid]="showFieldError('categoryId')"
+            >
+              <option value="">Selecione</option>
+              @for (category of createCategories(); track category.id) {
+                <option [value]="category.id">{{ category.name }}</option>
+              }
+            </select>
+            @if (showFieldError('categoryId')) {
+              <span class="field__error">Selecione uma categoria.</span>
+            }
+          </label>
+
+          @if (createCategories().length === 0 && !categoryError()) {
+            <p class="callout callout--info">
+              <ng-icon name="lucideInfo" size="16" aria-hidden="true" />
+              <span>
+                Nenhuma categoria deste tipo.
+                <a routerLink="/categories">Cadastre uma categoria</a>.
+              </span>
+            </p>
+          }
+
+          @if (categoryError(); as categoryErrorMessage) {
+            <div class="callout callout--warning" role="alert">
+              <ng-icon name="lucideCircleAlert" size="16" aria-hidden="true" />
+              <span>
+                {{ categoryErrorMessage }}
+                <button type="button" class="link-button" (click)="loadCategories()">
+                  Tentar novamente
+                </button>
+              </span>
+            </div>
+          }
+
+          <label class="field">
+            <span class="field__label">Data</span>
+            <input
+              class="input"
+              type="date"
+              formControlName="transactionDate"
+              [attr.aria-invalid]="showFieldError('transactionDate')"
+            />
+            @if (showFieldError('transactionDate')) {
+              <span class="field__error">Informe a data da transação.</span>
+            }
+          </label>
+
+          @if (createError(); as createErrorMessage) {
+            <div class="callout callout--warning" role="alert">
+              <ng-icon name="lucideCircleAlert" size="16" aria-hidden="true" />
+              <span>{{ createErrorMessage }}</span>
+            </div>
+          }
+
+          <button
+            type="submit"
+            class="btn btn--primary create-form__submit"
+            [disabled]="submitting()"
+          >
+            @if (submitting()) {
+              <app-spinner size="sm" label="Registrando transação" />
+              Registrando...
+            } @else {
+              <ng-icon name="lucidePlus" size="16" aria-hidden="true" />
+              Registrar transação
+            }
+          </button>
+        </form>
+      </app-card>
+    </div>
+  </div>
+</div>

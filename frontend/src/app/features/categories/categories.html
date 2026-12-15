@@ -1,0 +1,289 @@
+<div class="page">
+  <app-page-header
+    eyebrow="Organização"
+    heading="Categorias"
+    description="Organize receitas e despesas com categorias consistentes para facilitar filtros e relatórios."
+  >
+    <button
+      type="button"
+      class="btn btn--secondary btn--sm"
+      [disabled]="loading()"
+      (click)="loadCategories()"
+    >
+      <ng-icon name="lucideRefreshCw" size="16" aria-hidden="true" />
+      Atualizar
+    </button>
+  </app-page-header>
+
+  @if (feedback(); as feedbackMessage) {
+    <div class="callout callout--success" role="status">
+      <ng-icon name="lucideCircleCheck" size="18" aria-hidden="true" />
+      <span>{{ feedbackMessage }}</span>
+    </div>
+  }
+
+  @if (listError(); as listErrorMessage) {
+    <div class="callout callout--warning" role="alert">
+      <ng-icon name="lucideCircleAlert" size="18" aria-hidden="true" />
+      <span>{{ listErrorMessage }}</span>
+    </div>
+  }
+
+  @if (actionError(); as actionErrorMessage) {
+    <div class="callout callout--warning" role="alert">
+      <ng-icon name="lucideCircleAlert" size="18" aria-hidden="true" />
+      <span>{{ actionErrorMessage }}</span>
+    </div>
+  }
+
+  <div class="categories-layout">
+    <app-card heading="Categorias" [subtitle]="resultsLabel()">
+      <span card-actions class="badge">{{ summary() }}</span>
+
+      <div class="category-filters" role="group" aria-label="Filtrar categorias por tipo">
+        <button
+          type="button"
+          class="chip category-filter"
+          [class.is-active]="typeFilter() === 'ALL'"
+          [attr.aria-pressed]="typeFilter() === 'ALL'"
+          (click)="setTypeFilter('ALL')"
+        >
+          Todas
+          <span class="category-filter__count">{{ categories().length }}</span>
+        </button>
+        <button
+          type="button"
+          class="chip category-filter"
+          [class.is-active]="typeFilter() === 'INCOME'"
+          [attr.aria-pressed]="typeFilter() === 'INCOME'"
+          (click)="setTypeFilter('INCOME')"
+        >
+          Receitas
+          <span class="category-filter__count">{{ incomeCount() }}</span>
+        </button>
+        <button
+          type="button"
+          class="chip category-filter"
+          [class.is-active]="typeFilter() === 'EXPENSE'"
+          [attr.aria-pressed]="typeFilter() === 'EXPENSE'"
+          (click)="setTypeFilter('EXPENSE')"
+        >
+          Despesas
+          <span class="category-filter__count">{{ expenseCount() }}</span>
+        </button>
+      </div>
+
+      <div class="category-list" [attr.aria-busy]="loading()">
+        @if (loading()) {
+          <div class="state" role="status">
+            <app-spinner size="sm" label="Carregando categorias" />
+            <span>Carregando categorias...</span>
+          </div>
+        } @else if (filteredCategories().length === 0) {
+          <app-empty-state
+            icon="lucideTags"
+            [heading]="emptyHeading()"
+            [description]="emptyDescription()"
+          />
+        } @else {
+          <ul class="category-items">
+            @for (category of filteredCategories(); track category.id) {
+              <li class="category">
+                @if (renamingId() === category.id) {
+                  <form class="rename-form" [formGroup]="renameForm" (ngSubmit)="submitRename()">
+                    <span
+                      class="badge"
+                      [class.badge--income]="category.type === 'INCOME'"
+                      [class.badge--expense]="category.type === 'EXPENSE'"
+                    >
+                      {{ typeLabel(category.type) }}
+                    </span>
+
+                    <label class="field rename-form__field">
+                      <span class="visually-hidden"
+                        >Novo nome da categoria {{ category.name }}</span
+                      >
+                      <input
+                        #renameInput
+                        class="input"
+                        type="text"
+                        formControlName="name"
+                        maxlength="255"
+                        autocomplete="off"
+                        [attr.aria-invalid]="showRenameNameError()"
+                      />
+                      @if (showRenameNameError()) {
+                        <span class="field__error">Informe um nome de até 255 caracteres.</span>
+                      }
+                      @if (renameError(); as renameErrorMessage) {
+                        <span class="field__error" role="alert">{{ renameErrorMessage }}</span>
+                      }
+                    </label>
+
+                    <div class="category__actions">
+                      <button
+                        type="submit"
+                        class="btn btn--primary btn--sm"
+                        [disabled]="savingRename()"
+                      >
+                        @if (savingRename()) {
+                          <app-spinner size="sm" label="Salvando categoria" />
+                        } @else {
+                          <ng-icon name="lucideCheck" size="15" aria-hidden="true" />
+                        }
+                        Salvar
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn--ghost btn--sm"
+                        [disabled]="savingRename()"
+                        (click)="cancelRename()"
+                      >
+                        <ng-icon name="lucideX" size="15" aria-hidden="true" />
+                        Cancelar
+                      </button>
+                    </div>
+                  </form>
+                } @else {
+                  <span
+                    class="category__icon"
+                    [class.is-income]="category.type === 'INCOME'"
+                    aria-hidden="true"
+                  >
+                    <ng-icon [name]="iconFor(category.type)" size="16" />
+                  </span>
+
+                  <div class="category__text">
+                    <p class="category__name">{{ category.name }}</p>
+                  </div>
+
+                  <span
+                    class="badge"
+                    [class.badge--income]="category.type === 'INCOME'"
+                    [class.badge--expense]="category.type === 'EXPENSE'"
+                  >
+                    {{ typeLabel(category.type) }}
+                  </span>
+
+                  <div class="category__actions">
+                    @if (pendingDeleteId() === category.id) {
+                      <span class="category__confirm" role="group" aria-label="Confirmar exclusão">
+                        <span class="category__confirm-label">Excluir?</span>
+                        <button
+                          type="button"
+                          class="btn btn--danger btn--sm"
+                          [disabled]="deletingId() === category.id"
+                          (click)="confirmDelete()"
+                        >
+                          Sim
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn--ghost btn--sm"
+                          [disabled]="deletingId() === category.id"
+                          (click)="cancelDelete()"
+                        >
+                          Não
+                        </button>
+                      </span>
+                    } @else {
+                      <button
+                        type="button"
+                        class="btn btn--ghost btn--icon btn--sm"
+                        [attr.aria-label]="'Renomear categoria ' + category.name"
+                        title="Renomear categoria"
+                        (click)="startRename(category)"
+                      >
+                        <ng-icon name="lucidePencil" size="15" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn--ghost btn--icon btn--sm"
+                        [attr.aria-label]="'Excluir categoria ' + category.name"
+                        title="Excluir categoria"
+                        (click)="requestDelete(category)"
+                      >
+                        <ng-icon name="lucideTrash2" size="16" aria-hidden="true" />
+                      </button>
+                    }
+                  </div>
+                }
+              </li>
+            }
+          </ul>
+        }
+      </div>
+    </app-card>
+
+    <div class="categories-side">
+      <app-card heading="Nova categoria" subtitle="Crie categorias de receita ou despesa">
+        <form class="create-form" [formGroup]="createForm" (ngSubmit)="submitCreate()">
+          <fieldset class="type-toggle">
+            <legend class="field__label">Tipo</legend>
+            <label
+              class="type-option"
+              [class.is-active]="createForm.controls.type.value === 'EXPENSE'"
+            >
+              <input type="radio" formControlName="type" value="EXPENSE" />
+              <ng-icon name="lucideTrendingDown" size="16" aria-hidden="true" />
+              Despesa
+            </label>
+            <label
+              class="type-option"
+              [class.is-active]="createForm.controls.type.value === 'INCOME'"
+            >
+              <input type="radio" formControlName="type" value="INCOME" />
+              <ng-icon name="lucideTrendingUp" size="16" aria-hidden="true" />
+              Receita
+            </label>
+          </fieldset>
+
+          <label class="field">
+            <span class="field__label">Nome</span>
+            <input
+              class="input"
+              type="text"
+              formControlName="name"
+              maxlength="255"
+              autocomplete="off"
+              placeholder="Ex.: Mercado, Salário"
+              [attr.aria-invalid]="showCreateNameError()"
+            />
+            @if (showCreateNameError()) {
+              <span class="field__error">Informe um nome de até 255 caracteres.</span>
+            }
+          </label>
+
+          @if (createError(); as createErrorMessage) {
+            <div class="callout callout--warning" role="alert">
+              <ng-icon name="lucideCircleAlert" size="16" aria-hidden="true" />
+              <span>{{ createErrorMessage }}</span>
+            </div>
+          }
+
+          <button
+            type="submit"
+            class="btn btn--primary create-form__submit"
+            [disabled]="submitting()"
+          >
+            @if (submitting()) {
+              <app-spinner size="sm" label="Criando categoria" />
+              Criando...
+            } @else {
+              <ng-icon name="lucidePlus" size="16" aria-hidden="true" />
+              Criar categoria
+            }
+          </button>
+        </form>
+      </app-card>
+
+      <app-card heading="Regras" subtitle="Validadas pelo backend">
+        <ul class="rules-list">
+          <li>O nome é único por tipo, sem diferenciar maiúsculas de minúsculas.</li>
+          <li>O tipo da categoria não pode ser alterado depois da criação.</li>
+          <li>Categorias em uso por transações não podem ser excluídas.</li>
+        </ul>
+      </app-card>
+    </div>
+  </div>
+</div>

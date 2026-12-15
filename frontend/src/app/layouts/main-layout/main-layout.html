@@ -1,0 +1,106 @@
+<a class="skip-link" href="#main-content">Pular para o conteúdo</a>
+
+<div class="shell">
+  <aside
+    id="app-sidebar"
+    class="sidebar"
+    [class.is-open]="sidebarOpen()"
+    aria-label="Barra lateral"
+  >
+    <a
+      class="brand"
+      routerLink="/dashboard"
+      (click)="closeSidebar()"
+      aria-label="Finance Voice AI — ir para o dashboard"
+    >
+      <span class="brand__mark">
+        <ng-icon name="lucideWallet" size="20" aria-hidden="true" />
+      </span>
+      <span class="brand__text">
+        <span class="brand__name">Finance Voice AI</span>
+        <span class="brand__tagline">Finanças com IA local</span>
+      </span>
+    </a>
+
+    <nav class="sidebar__nav" aria-label="Navegação principal">
+      @for (group of navGroups; track group.label) {
+        <div class="nav-group">
+          <p class="nav-group__label">{{ group.label }}</p>
+          @for (item of group.items; track item.path) {
+            <a
+              class="nav-link"
+              [routerLink]="item.path"
+              routerLinkActive="is-active"
+              ariaCurrentWhenActive="page"
+              (click)="closeSidebar()"
+            >
+              <ng-icon [name]="item.icon" size="18" aria-hidden="true" />
+              <span>{{ item.label }}</span>
+            </a>
+          }
+        </div>
+      }
+    </nav>
+
+    <div class="sidebar__footer">
+      <div class="local-status">
+        <span class="status-dot" aria-hidden="true"></span>
+        <div>
+          <p class="local-status__title">IA 100% local</p>
+          <p class="local-status__hint">Ollama · custo zero</p>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <button
+    type="button"
+    class="sidebar-backdrop"
+    [class.is-visible]="sidebarOpen()"
+    tabindex="-1"
+    aria-label="Fechar menu de navegação"
+    [attr.aria-hidden]="!sidebarOpen()"
+    (click)="closeSidebar()"
+  ></button>
+
+  <div class="main">
+    <header class="topbar">
+      <button
+        type="button"
+        class="menu-button"
+        aria-controls="app-sidebar"
+        [attr.aria-expanded]="sidebarOpen()"
+        aria-label="Abrir menu de navegação"
+        (click)="toggleSidebar()"
+      >
+        <ng-icon name="lucideMenu" size="20" aria-hidden="true" />
+      </button>
+
+      <p class="topbar__label">Painel financeiro</p>
+
+      <div class="topbar__actions">
+        <span class="badge badge--primary topbar__badge">
+          <span class="status-dot" aria-hidden="true"></span>
+          IA local
+        </span>
+        <app-theme-toggle />
+      </div>
+    </header>
+
+    <main id="main-content" class="content" tabindex="-1">
+      <router-outlet />
+    </main>
+
+    <footer class="footer">
+      <span class="footer__status" role="status">
+        <span class="status-dot" aria-hidden="true"></span>
+        {{ status() }}
+      </span>
+      <span class="footer__meta">
+        Sessão: {{ sessionId() }}
+        <span class="footer__separator" aria-hidden="true">·</span>
+        Local · sem custo
+      </span>
+    </footer>
+  </div>
+</div>

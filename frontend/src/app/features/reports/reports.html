@@ -1,0 +1,235 @@
+<div class="page">
+  <app-page-header
+    eyebrow="Análise"
+    heading="Relatórios"
+    description="Compare meses, entenda a evolução do saldo e veja onde as despesas se concentram."
+  >
+    <form class="filters" (ngSubmit)="applyFilters()">
+      <label class="field">
+        <span class="field__label">De</span>
+        <input class="input" type="date" [formControl]="filters.controls.from" />
+      </label>
+      <label class="field">
+        <span class="field__label">Até</span>
+        <input class="input" type="date" [formControl]="filters.controls.to" />
+      </label>
+      <div class="filters__actions">
+        <button
+          type="submit"
+          class="btn btn--primary btn--sm"
+          [disabled]="monthlyLoading() || categoryLoading()"
+        >
+          Aplicar
+        </button>
+        <button
+          type="button"
+          class="btn btn--secondary btn--sm"
+          (click)="clearFilters()"
+          [disabled]="monthlyLoading() || categoryLoading()"
+        >
+          Limpar
+        </button>
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          (click)="refresh()"
+          [disabled]="monthlyLoading() || categoryLoading()"
+        >
+          <ng-icon name="lucideRefreshCw" size="15" aria-hidden="true" />
+          Atualizar
+        </button>
+      </div>
+      @if (periodError(); as periodErrorMessage) {
+        <p class="field__error filters__error" role="alert">{{ periodErrorMessage }}</p>
+      }
+    </form>
+  </app-page-header>
+
+  @if (monthlyError(); as errorMessage) {
+    <div class="callout callout--warning" role="alert">
+      <ng-icon name="lucideCircleAlert" size="18" aria-hidden="true" />
+      <span>{{ errorMessage }}</span>
+      <button type="button" class="link-button" (click)="refresh()">Tentar novamente</button>
+    </div>
+  }
+  @if (categoryError(); as errorMessage) {
+    <div class="callout callout--warning" role="alert">
+      <ng-icon name="lucideCircleAlert" size="18" aria-hidden="true" />
+      <span>{{ errorMessage }}</span>
+      <button type="button" class="link-button" (click)="refresh()">Tentar novamente</button>
+    </div>
+  }
+
+  <section class="summary-grid" aria-label="Totais do período">
+    <app-card>
+      <div class="summary-kpi summary-kpi--income">
+        <span class="summary-kpi__icon"
+          ><ng-icon name="lucideTrendingUp" size="18" aria-hidden="true"
+        /></span>
+        <div>
+          <p class="summary-kpi__label">Receitas no período</p>
+          <p class="summary-kpi__value">
+            {{ monthly() ? formatMoney(monthly()!.totalIncome) : '—' }}
+          </p>
+        </div>
+      </div>
+    </app-card>
+    <app-card>
+      <div class="summary-kpi summary-kpi--expense">
+        <span class="summary-kpi__icon"
+          ><ng-icon name="lucideTrendingDown" size="18" aria-hidden="true"
+        /></span>
+        <div>
+          <p class="summary-kpi__label">Despesas no período</p>
+          <p class="summary-kpi__value">
+            {{ monthly() ? formatMoney(monthly()!.totalExpense) : '—' }}
+          </p>
+        </div>
+      </div>
+    </app-card>
+    <app-card>
+      <div class="summary-kpi summary-kpi--primary">
+        <span class="summary-kpi__icon"
+          ><ng-icon name="lucideWallet" size="18" aria-hidden="true"
+        /></span>
+        <div>
+          <p class="summary-kpi__label">Saldo do período</p>
+          <p class="summary-kpi__value">
+            {{ monthly() ? formatMoney(monthly()!.totalBalance) : '—' }}
+          </p>
+        </div>
+      </div>
+    </app-card>
+  </section>
+
+  <div class="reports-grid">
+    <app-card heading="Relatório mensal" [subtitle]="periodLabel()">
+      <span card-actions class="badge">Mensal</span>
+
+      @if (monthlyLoading() && !monthly()) {
+        <div class="state" role="status">
+          <app-spinner size="sm" label="Carregando relatório mensal" />
+          <span>Carregando relatório...</span>
+        </div>
+      } @else if (!hasMonthlyData()) {
+        <app-empty-state
+          icon="lucideChartColumnIncreasing"
+          heading="Sem movimentações no período"
+          description="Quando houver receitas ou despesas, o comparativo mensal aparecerá aqui."
+        />
+      } @else {
+        <div class="chart" aria-label="Comparativo mensal">
+          <div class="chart__legend">
+            <span class="legend-item"
+              ><span class="legend-dot legend-dot--income"></span>Receitas</span
+            >
+            <span class="legend-item"
+              ><span class="legend-dot legend-dot--expense"></span>Despesas</span
+            >
+          </div>
+
+          <div class="chart__plot">
+            @for (point of evolutionPoints(); track point.month) {
+              <div class="chart__group">
+                <div class="chart__bars">
+                  <div class="chart__bar-wrap">
+                    <div
+                      class="chart__bar chart__bar--income"
+                      [style.height.%]="point.incomeHeight"
+                      [attr.title]="'Receitas: ' + formatMoney(point.income)"
+                    >
+                      <span class="visually-hidden">Receitas {{ formatMoney(point.income) }}</span>
+                    </div>
+                  </div>
+                  <div class="chart__bar-wrap">
+                    <div
+                      class="chart__bar chart__bar--expense"
+                      [style.height.%]="point.expenseHeight"
+                      [attr.title]="'Despesas: ' + formatMoney(point.expense)"
+                    >
+                      <span class="visually-hidden">Despesas {{ formatMoney(point.expense) }}</span>
+                    </div>
+                  </div>
+                </div>
+                <span class="chart__label">{{ point.label }}</span>
+                <span class="chart__balance" [class]="balanceTone(point.balance)">{{
+                  formatMoney(point.balance)
+                }}</span>
+              </div>
+            }
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="report-table">
+            <thead>
+              <tr>
+                <th>Mês</th>
+                <th>Receitas</th>
+                <th>Despesas</th>
+                <th>Saldo</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (month of monthly()!.months; track month.month) {
+                <tr>
+                  <td class="report-table__month">{{ monthName(month.month) }}</td>
+                  <td class="is-income">{{ formatMoney(month.income) }}</td>
+                  <td class="is-expense">{{ formatMoney(month.expense) }}</td>
+                  <td [class]="balanceTone(month.balance)">{{ formatMoney(month.balance) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </app-card>
+
+    <app-card
+      heading="Despesas por categoria"
+      [subtitle]="'Distribuição no período · ' + periodLabel()"
+    >
+      <span card-actions class="badge">Despesas</span>
+
+      @if (categoryLoading() && !categoryReport()) {
+        <div class="state" role="status">
+          <app-spinner size="sm" label="Carregando categorias" />
+          <span>Carregando distribuição...</span>
+        </div>
+      } @else if ((categoryReport()?.categories?.length ?? 0) === 0) {
+        <app-empty-state
+          icon="lucideTags"
+          heading="Sem despesas no período"
+          description="As despesas do período selecionado aparecerão agrupadas por categoria."
+        />
+      } @else {
+        <p class="category-total">
+          Total: <strong>{{ formatMoney(categoryReport()!.total) }}</strong>
+        </p>
+        <ul class="category-breakdown">
+          @for (
+            category of categoryReport()!.categories;
+            track category.categoryId || category.categoryName
+          ) {
+            <li class="category-row">
+              <div class="category-row__top">
+                <span class="category-row__name">{{ category.categoryName }}</span>
+                <span class="category-row__value">{{ formatMoney(category.total) }}</span>
+              </div>
+              <div class="category-row__track" aria-hidden="true">
+                <div
+                  class="category-row__fill"
+                  [style.width.%]="categoryWidth(category.total)"
+                ></div>
+              </div>
+              <div class="category-row__meta">
+                <span>{{ categoryPercentLabel(category) }} do total</span>
+                <span>{{ countLabel(category.transactionCount) }}</span>
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    </app-card>
+  </div>
+</div>

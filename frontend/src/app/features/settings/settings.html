@@ -1,0 +1,225 @@
+<div class="page">
+  <app-page-header
+    eyebrow="Sistema"
+    heading="Configurações"
+    description="Preferências locais de aparência e ferramentas de IA local."
+  />
+
+  <div class="settings-grid">
+    <app-card heading="Aparência" subtitle="Como o painel é exibido neste dispositivo">
+      <fieldset class="theme-options">
+        <legend class="visually-hidden">Tema da interface</legend>
+        @for (option of themeOptions; track option.value) {
+          <label class="theme-option" [class.is-active]="theme.preference() === option.value">
+            <input
+              class="theme-option__input"
+              type="radio"
+              name="theme"
+              [value]="option.value"
+              [checked]="theme.preference() === option.value"
+              (change)="selectTheme(option.value)"
+            />
+            <span class="theme-option__icon">
+              <ng-icon [name]="option.icon" size="20" aria-hidden="true" />
+            </span>
+            <span class="theme-option__text">
+              <span class="theme-option__label">{{ option.label }}</span>
+              <span class="theme-option__description">{{ option.description }}</span>
+            </span>
+            @if (theme.preference() === option.value) {
+              <ng-icon
+                class="theme-option__check"
+                name="lucideCircleCheck"
+                size="18"
+                aria-hidden="true"
+              />
+            }
+          </label>
+        }
+      </fieldset>
+      <p class="settings-note">
+        A preferência fica salva neste navegador. O modo “Sistema” acompanha o tema do seu sistema
+        operacional.
+      </p>
+    </app-card>
+
+    <app-card heading="Inteligência artificial" subtitle="Modelos locais via Ollama (custo zero)">
+      @if (aiLoading()) {
+        <div class="state" role="status">
+          <app-spinner size="sm" label="Carregando configurações de IA" />
+          <span>Carregando configurações...</span>
+        </div>
+      } @else if (aiError(); as errorMessage) {
+        <div class="callout callout--warning" role="alert">
+          <ng-icon name="lucideCircleAlert" size="18" aria-hidden="true" />
+          <span>{{ errorMessage }}</span>
+          <button type="button" class="link-button" (click)="loadAiSettings()">
+            Tentar novamente
+          </button>
+        </div>
+      } @else if (aiSettings(); as settings) {
+        <dl class="info-list">
+          <div class="info-row">
+            <dt>Provedor</dt>
+            <dd>{{ settings.provider }}</dd>
+          </div>
+          <div class="info-row">
+            <dt>Modelo de chat</dt>
+            <dd>{{ settings.chatModel }}</dd>
+          </div>
+          <div class="info-row">
+            <dt>Modelo de embedding</dt>
+            <dd>{{ settings.embeddingModel }}</dd>
+          </div>
+        </dl>
+        <p class="settings-note">
+          A IA roda localmente. Nenhum dado financeiro é enviado para serviços pagos.
+        </p>
+      }
+    </app-card>
+
+    <app-card heading="Moderação" subtitle="Verificação explícita de conteúdo (sem custo)">
+      <form class="tool-form" (ngSubmit)="runModeration()">
+        <label class="field">
+          <span class="field__label">Texto para verificar</span>
+          <textarea
+            class="input tool-form__textarea"
+            rows="3"
+            [formControl]="moderationForm.controls.text"
+            placeholder="Digite um texto para verificar..."
+          ></textarea>
+        </label>
+        <div class="tool-form__actions">
+          <button type="submit" class="btn btn--primary btn--sm" [disabled]="moderationLoading()">
+            {{ moderationLoading() ? 'Verificando...' : 'Verificar' }}
+          </button>
+        </div>
+      </form>
+
+      @if (moderationError(); as errorMessage) {
+        <p class="field__error" role="alert">{{ errorMessage }}</p>
+      }
+
+      @if (moderationResult(); as result) {
+        <div
+          class="result-box"
+          [class.result-box--ok]="result.approved"
+          [class.result-box--bad]="!result.approved"
+          aria-live="polite"
+        >
+          <p class="result-box__title">
+            <ng-icon
+              [name]="result.approved ? 'lucideCircleCheck' : 'lucideCircleAlert'"
+              size="16"
+              aria-hidden="true"
+            />
+            {{ result.approved ? 'Conteúdo aprovado' : 'Conteúdo sinalizado' }}
+          </p>
+          @if (result.reason) {
+            <p class="result-box__text">{{ result.reason }}</p>
+          }
+          @if (result.categories.length > 0) {
+            <p class="result-box__text">Categorias: {{ result.categories.join(', ') }}</p>
+          }
+        </div>
+      }
+    </app-card>
+
+    <app-card
+      heading="Busca semântica"
+      subtitle="Encontre transações por significado (embedding local)"
+    >
+      <form class="tool-form" (ngSubmit)="runSemanticSearch()">
+        <label class="field">
+          <span class="field__label">Consulta</span>
+          <input
+            class="input"
+            type="text"
+            [formControl]="searchForm.controls.query"
+            placeholder="Ex.: gastos com mercado"
+          />
+        </label>
+        <label class="field tool-form__small">
+          <span class="field__label">Top K</span>
+          <input
+            class="input"
+            type="number"
+            min="1"
+            max="50"
+            [formControl]="searchForm.controls.topK"
+          />
+        </label>
+        <div class="tool-form__actions">
+          <button type="submit" class="btn btn--primary btn--sm" [disabled]="searchLoading()">
+            <ng-icon name="lucideSearch" size="15" aria-hidden="true" />
+            {{ searchLoading() ? 'Buscando...' : 'Buscar' }}
+          </button>
+        </div>
+      </form>
+
+      @if (searchError(); as errorMessage) {
+        <p class="field__error" role="alert">{{ errorMessage }}</p>
+      }
+
+      @if (searchLoading()) {
+        <div class="state" role="status">
+          <app-spinner size="sm" label="Buscando" />
+          <span>Buscando transações...</span>
+        </div>
+      } @else if (searchDone() && searchResults().length === 0) {
+        <p class="settings-note">Nenhum resultado encontrado.</p>
+      } @else if (searchResults().length > 0) {
+        <ul class="search-results">
+          @for (item of searchResults(); track item.transaction.id + '-' + $index) {
+            <li class="search-result">
+              <div class="search-result__main">
+                <p class="search-result__title">
+                  {{ item.transaction.description || item.transaction.categoryName }}
+                </p>
+                <p class="search-result__meta">
+                  {{ item.transaction.categoryName }} ·
+                  {{ formatTxDate(item.transaction.transactionDate) }}
+                </p>
+              </div>
+              <div class="search-result__side">
+                <span
+                  class="search-result__amount"
+                  [class.is-income]="item.transaction.type === 'INCOME'"
+                  [class.is-expense]="item.transaction.type === 'EXPENSE'"
+                >
+                  {{ formatMoney(item.transaction.amount, item.transaction.currency) }}
+                </span>
+                <span class="badge">similaridade {{ scoreLabel(item.score) }}</span>
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    </app-card>
+
+    <app-card heading="Acessibilidade" subtitle="Preferências aplicadas automaticamente">
+      <ul class="accessibility-list">
+        <li>
+          <ng-icon name="lucideCircleCheck" size="16" aria-hidden="true" /><span
+            >Foco visível em todos os controles interativos.</span
+          >
+        </li>
+        <li>
+          <ng-icon name="lucideCircleCheck" size="16" aria-hidden="true" /><span
+            >Animações respeitam <code>prefers-reduced-motion</code>.</span
+          >
+        </li>
+        <li>
+          <ng-icon name="lucideCircleCheck" size="16" aria-hidden="true" /><span
+            >Layout responsivo para desktop, tablet e celular.</span
+          >
+        </li>
+        <li>
+          <ng-icon name="lucideCircleCheck" size="16" aria-hidden="true" /><span
+            >Navegação por teclado e marcos semânticos.</span
+          >
+        </li>
+      </ul>
+    </app-card>
+  </div>
+</div>

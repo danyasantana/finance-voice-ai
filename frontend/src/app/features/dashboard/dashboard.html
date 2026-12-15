@@ -1,0 +1,239 @@
+<div class="page">
+  <app-page-header
+    eyebrow="Visão geral"
+    heading="Dashboard"
+    description="Acompanhe o saldo, as receitas e as despesas do mês selecionado em um só lugar."
+  >
+    <form class="month-picker" (ngSubmit)="applyMonth()">
+      <label class="field month-picker__field">
+        <span class="field__label">Mês (MM-AAAA)</span>
+        <div class="month-picker__control">
+          <ng-icon name="lucideCalendarDays" size="16" aria-hidden="true" />
+          <input
+            class="input month-picker__input"
+            type="text"
+            inputmode="numeric"
+            placeholder="MM-AAAA"
+            [formControl]="monthControl"
+            maxlength="7"
+            autocomplete="off"
+            aria-label="Mês do dashboard no formato MM-AAAA"
+          />
+        </div>
+        @if (monthError(); as monthErrorMessage) {
+          <span class="field__error">{{ monthErrorMessage }}</span>
+        }
+      </label>
+
+      <div class="month-picker__actions">
+        <button type="submit" class="btn btn--primary btn--sm" [disabled]="loading()">
+          Aplicar
+        </button>
+        <button
+          type="button"
+          class="btn btn--secondary btn--sm"
+          [disabled]="loading()"
+          (click)="useCurrentMonth()"
+        >
+          Mês atual
+        </button>
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          [disabled]="loading()"
+          (click)="refresh()"
+        >
+          <ng-icon name="lucideRefreshCw" size="15" aria-hidden="true" />
+          Atualizar
+        </button>
+      </div>
+    </form>
+  </app-page-header>
+
+  @if (error(); as errorMessage) {
+    <div class="callout callout--warning" role="alert">
+      <ng-icon name="lucideCircleAlert" size="18" aria-hidden="true" />
+      <span>{{ errorMessage }}</span>
+      <button type="button" class="link-button" (click)="refresh()">Tentar novamente</button>
+    </div>
+  }
+
+  <section class="kpi-grid" aria-label="Indicadores do mês">
+    @for (kpi of kpis; track kpi.key) {
+      <app-card>
+        <div
+          class="kpi"
+          [class.kpi--income]="kpi.tone === 'income'"
+          [class.kpi--expense]="kpi.tone === 'expense'"
+          [class.kpi--primary]="kpi.tone === 'primary'"
+        >
+          <span class="kpi__icon">
+            <ng-icon [name]="kpi.icon" size="18" aria-hidden="true" />
+          </span>
+          <div class="kpi__text">
+            <p class="kpi__label">{{ kpi.label }}</p>
+            <p class="kpi__value">{{ kpiValue(kpi.key) }}</p>
+          </div>
+        </div>
+        <p class="kpi__hint">{{ kpi.hint }}</p>
+      </app-card>
+    }
+  </section>
+
+  <section class="dashboard-grid" aria-label="Análises do dashboard">
+    <app-card
+      heading="Evolução financeira"
+      [subtitle]="'Últimos 6 meses até ' + selectedMonthLabel()"
+    >
+      <span card-actions class="badge">Receitas x despesas</span>
+
+      @if (loading() && !summary()) {
+        <div class="state" role="status">
+          <app-spinner size="sm" label="Carregando dashboard" />
+          <span>Carregando resumo...</span>
+        </div>
+      } @else if (!hasEvolutionData()) {
+        <app-empty-state
+          icon="lucideChartColumnIncreasing"
+          heading="Sem movimentações no período"
+          description="Quando houver receitas ou despesas, a evolução mensal aparecerá aqui."
+        />
+      } @else {
+        <div class="chart" aria-label="Gráfico de evolução mensal">
+          <div class="chart__legend">
+            <span class="legend-item"
+              ><span class="legend-dot legend-dot--income"></span>Receitas</span
+            >
+            <span class="legend-item"
+              ><span class="legend-dot legend-dot--expense"></span>Despesas</span
+            >
+          </div>
+
+          <div class="chart__plot">
+            @for (point of evolutionPoints(); track point.label) {
+              <div class="chart__group" [class.is-selected]="point.isSelected">
+                <div class="chart__bars" [attr.aria-label]="point.label">
+                  <div class="chart__bar-wrap">
+                    <div
+                      class="chart__bar chart__bar--income"
+                      [style.height.%]="point.incomeHeight"
+                      [attr.title]="'Receitas: ' + formatMoney(point.income)"
+                    >
+                      <span class="visually-hidden">Receitas {{ point.income }}</span>
+                    </div>
+                  </div>
+                  <div class="chart__bar-wrap">
+                    <div
+                      class="chart__bar chart__bar--expense"
+                      [style.height.%]="point.expenseHeight"
+                      [attr.title]="'Despesas: ' + formatMoney(point.expense)"
+                    >
+                      <span class="visually-hidden">Despesas {{ point.expense }}</span>
+                    </div>
+                  </div>
+                </div>
+                <span class="chart__label">{{ point.label }}</span>
+                <span
+                  class="chart__balance"
+                  [class.is-positive]="point.balance >= 0"
+                  [class.is-negative]="point.balance < 0"
+                >
+                  {{ balanceLabel(point.balance) }}
+                </span>
+              </div>
+            }
+          </div>
+        </div>
+      }
+    </app-card>
+
+    <app-card
+      heading="Despesas por categoria"
+      [subtitle]="'Distribuição em ' + selectedMonthLabel()"
+    >
+      @if (loading() && !summary()) {
+        <div class="state" role="status">
+          <app-spinner size="sm" label="Carregando categorias" />
+          <span>Carregando distribuição...</span>
+        </div>
+      } @else if (topCategories().length === 0) {
+        <app-empty-state
+          icon="lucideTags"
+          heading="Sem despesas neste mês"
+          description="As despesas do mês selecionado aparecerão agrupadas por categoria."
+        />
+      } @else {
+        <ul class="category-breakdown">
+          @for (category of topCategories(); track category.categoryId || category.categoryName) {
+            <li class="category-row">
+              <div class="category-row__top">
+                <span class="category-row__name">{{ category.categoryName }}</span>
+                <span class="category-row__value">{{ formatMoney(category.total) }}</span>
+              </div>
+              <div class="category-row__track" aria-hidden="true">
+                <div
+                  class="category-row__fill"
+                  [style.width.%]="categoryWidth(category.total)"
+                ></div>
+              </div>
+              <div class="category-row__meta">
+                <span>{{ categoryPercentLabel(category) }} do total</span>
+                <span>{{ formatMoney(category.total) }}</span>
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    </app-card>
+
+    <div class="dashboard-grid__full">
+      <app-card heading="Últimas transações" subtitle="Movimentações mais recentes">
+        <a card-actions class="btn btn--ghost btn--sm" routerLink="/transactions">
+          Ver todas
+          <ng-icon name="lucideChevronRight" size="15" aria-hidden="true" />
+        </a>
+
+        @if (loading() && !summary()) {
+          <div class="state" role="status">
+            <app-spinner size="sm" label="Carregando transações" />
+            <span>Carregando movimentações...</span>
+          </div>
+        } @else if (recentTransactions().length === 0) {
+          <app-empty-state
+            icon="lucideReceiptText"
+            heading="Nenhuma transação encontrada"
+            description="As movimentações mais recentes aparecerão aqui quando existirem lançamentos."
+          />
+        } @else {
+          <ul class="recent-list">
+            @for (transaction of recentTransactions(); track transaction.id) {
+              <li class="recent-item">
+                <span
+                  class="badge recent-item__type"
+                  [class.badge--income]="transaction.type === 'INCOME'"
+                  [class.badge--expense]="transaction.type === 'EXPENSE'"
+                >
+                  {{ transactionTypeLabel(transaction) }}
+                </span>
+                <div class="recent-item__desc">
+                  <p class="recent-item__title">{{ transactionDescription(transaction) }}</p>
+                  <p class="recent-item__category">{{ transaction.categoryName }}</p>
+                </div>
+                <time class="recent-item__date" [attr.datetime]="transaction.transactionDate">
+                  {{ transactionDate(transaction) }}
+                </time>
+                <span
+                  class="recent-item__amount"
+                  [class.is-income]="transaction.type === 'INCOME'"
+                  [class.is-expense]="transaction.type === 'EXPENSE'"
+                >
+                  {{ transactionAmount(transaction) }}
+                </span>
+              </li>
+            }
+          </ul>
+        }
+      </app-card>
+    </div>
+  </section>
+</div>
