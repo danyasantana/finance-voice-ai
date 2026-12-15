@@ -31,3 +31,6 @@ logs/
 
 # Ollama models
 ollama_data/
+
+# Frontend build artifacts copied into Spring static during local cutover
+/src/main/resources/static/
