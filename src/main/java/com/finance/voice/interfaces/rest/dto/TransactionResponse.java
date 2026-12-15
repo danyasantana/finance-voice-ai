@@ -1,29 +1,33 @@
 package com.finance.voice.interfaces.rest.dto;
 
-import com.finance.voice.domain.shared.Money;
-import com.finance.voice.domain.transaction.Transaction;
-import com.finance.voice.domain.transaction.TransactionType;
+import com.finance.voice.application.transaction.TransactionView;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 public record TransactionResponse(
         String id,
         String categoryId,
-        TransactionType type,
-        Money money,
+        String categoryName,
+        String type,
+        MoneyResponse money,
         String description,
+        LocalDate transactionDate,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {
-    public static TransactionResponse from(Transaction transaction) {
+
+    public static TransactionResponse from(TransactionView view) {
         return new TransactionResponse(
-                transaction.getId().toString(),
-                transaction.getCategoryId().toString(),
-                transaction.getType(),
-                transaction.getMoney(),
-                transaction.getDescription(),
-                transaction.getCreatedAt(),
-                transaction.getUpdatedAt()
+                view.id(),
+                view.categoryId(),
+                view.categoryName(),
+                view.type(),
+                new MoneyResponse(view.amount(), view.currency()),
+                view.description(),
+                view.transactionDate(),
+                view.createdAt(),
+                view.updatedAt()
         );
     }
 }

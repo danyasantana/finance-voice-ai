@@ -1,63 +1,52 @@
 package com.finance.voice.interfaces.rest;
 
-import com.finance.voice.infrastructure.ai.ChatService;
-import com.finance.voice.infrastructure.ai.ModerationService;
-import com.finance.voice.interfaces.rest.dto.ErrorResponse;
+import com.finance.voice.application.assistant.AssistantService;
+import com.finance.voice.application.assistant.ChatReplyView;
+import com.finance.voice.interfaces.rest.dto.PendingActionResponse;
 import com.finance.voice.interfaces.rest.dto.VoiceRequest;
 import com.finance.voice.interfaces.rest.dto.VoiceResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
+import java.util.UUID;
+
+/**
+ * Comando de voz: recebe o texto já transcrito no navegador e devolve a mesma
+ * resposta do chat, com {@code pendingAction} quando houver operação.
+ *
+ * <p>A moderação não é aplicada implicitamente; ela fica disponível em
+ * {@code POST /api/v1/moderation/check}.</p>
+ */
 @RestController
 @RequestMapping("/api/v1/voice")
-@CrossOrigin(origins = "*")
 public class VoiceController {
 
     private static final Logger log = LoggerFactory.getLogger(VoiceController.class);
 
-    private final ChatService chatService;
-    private final ModerationService moderationService;
+    private final AssistantService assistantService;
 
-    public VoiceController(ChatService chatService, ModerationService moderationService) {
-        this.chatService = chatService;
-        this.moderationService = moderationService;
+    public VoiceController(AssistantService assistantService) {
+        this.assistantService = assistantService;
     }
 
     @PostMapping("/command")
-    public ResponseEntity<?> processVoiceCommand(@RequestBody VoiceRequest request) {
-        log.info("Processing voice command: {}", request.text());
+    public ResponseEntity<VoiceResponse> processVoiceCommand(@RequestBody VoiceRequest request) {
+        log.debug("Processing voice command");
 
-        try {
-            // Step 1: Moderate the input
-            ModerationService.ModerationResult moderationResult = moderationService.moderate(request.text());
-            if (!moderationResult.isApproved()) {
-                log.warn("Content rejected by moderation: {}", moderationResult.reason());
-                return ResponseEntity.badRequest()
-                        .body(ErrorResponse.of("Conteúdo rejeitado", moderationResult.reason()));
-            }
+        String sessionId = request.sessionId() == null
+                ? "voice-" + UUID.randomUUID()
+                : request.sessionId();
 
-            // Step 2: Process with Chat (includes Tool Calling)
-            String sessionId = "voice-" + System.currentTimeMillis();
-            String chatResponse = chatService.chat(sessionId, request.text());
+        ChatReplyView reply = assistantService.chat(sessionId, request.text());
 
-            // Step 3: Return response (TTS is handled by frontend)
-            return ResponseEntity.ok(VoiceResponse.of(chatResponse, null));
-
-        } catch (Exception e) {
-            log.error("Error processing voice command", e);
-            return ResponseEntity.internalServerError()
-                    .body(ErrorResponse.of("Erro ao processar comando", e.getMessage()));
-        }
-    }
-
-    @PostMapping("/text-to-speech")
-    public ResponseEntity<VoiceResponse> textToSpeech(@RequestBody VoiceRequest request) {
-        log.info("Text to speech request: {}", request.text());
-
-        // TTS is handled by frontend using Web Speech API
-        // This endpoint is for future backend TTS implementation
-        return ResponseEntity.ok(VoiceResponse.of(request.text(), null));
+        return ResponseEntity.ok(VoiceResponse.of(
+                reply.reply(),
+                sessionId,
+                PendingActionResponse.from(reply.pendingAction())));
     }
 }

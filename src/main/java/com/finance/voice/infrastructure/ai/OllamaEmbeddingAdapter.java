@@ -1,5 +1,7 @@
 package com.finance.voice.infrastructure.ai;
 
+import com.finance.voice.application.embedding.EmbeddingMatch;
+import com.finance.voice.application.embedding.EmbeddingSearchPort;
 import com.finance.voice.domain.transaction.Transaction;
 import com.finance.voice.domain.transaction.TransactionRepository;
 import org.slf4j.Logger;
@@ -10,51 +12,48 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
+/**
+ * Adaptador de busca semântica com embeddings locais do Ollama.
+ *
+ * <p>Mantém a paridade atual: cada transação é vetorizada a cada consulta e a
+ * similaridade é calculada em memória. pgvector fica como evolução futura.</p>
+ */
 @Service
-public class EmbeddingService {
+public class OllamaEmbeddingAdapter implements EmbeddingSearchPort {
 
-    private static final Logger log = LoggerFactory.getLogger(EmbeddingService.class);
+    private static final Logger log = LoggerFactory.getLogger(OllamaEmbeddingAdapter.class);
 
     private final EmbeddingModel embeddingModel;
     private final TransactionRepository transactionRepository;
 
-    public EmbeddingService(EmbeddingModel embeddingModel, TransactionRepository transactionRepository) {
+    public OllamaEmbeddingAdapter(EmbeddingModel embeddingModel, TransactionRepository transactionRepository) {
         this.embeddingModel = embeddingModel;
         this.transactionRepository = transactionRepository;
     }
 
-    public List<Map<String, Object>> searchBySemantic(String query, int topK) {
+    @Override
+    public List<EmbeddingMatch> search(String query, int topK) {
         log.info("Performing semantic search for: {}", query);
 
         List<Transaction> allTransactions = transactionRepository.findAll();
-
         if (allTransactions.isEmpty()) {
             return List.of();
         }
 
         float[] queryEmbedding = embeddingModel.embed(query);
 
-        List<TransactionScore> scoredTransactions = new ArrayList<>();
-
+        List<EmbeddingMatch> scoredTransactions = new ArrayList<>();
         for (Transaction transaction : allTransactions) {
-            String transactionText = buildTransactionText(transaction);
-            float[] transactionEmbedding = embeddingModel.embed(transactionText);
-
-            double similarity = cosineSimilarity(queryEmbedding, transactionEmbedding);
-            scoredTransactions.add(new TransactionScore(transaction, similarity));
+            float[] transactionEmbedding = embeddingModel.embed(buildTransactionText(transaction));
+            scoredTransactions.add(new EmbeddingMatch(
+                    transaction, cosineSimilarity(queryEmbedding, transactionEmbedding)));
         }
 
         return scoredTransactions.stream()
-                .sorted(Comparator.comparingDouble(TransactionScore::score).reversed())
+                .sorted(Comparator.comparingDouble(EmbeddingMatch::score).reversed())
                 .limit(topK)
-                .map(ts -> Map.<String, Object>of(
-                        "transaction", ts.transaction(),
-                        "score", ts.score()
-                ))
-                .collect(Collectors.toList());
+                .toList();
     }
 
     private String buildTransactionText(Transaction transaction) {
@@ -82,8 +81,7 @@ public class EmbeddingService {
             normB += b[i] * b[i];
         }
 
-        return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
+        double denominator = Math.sqrt(normA) * Math.sqrt(normB);
+        return denominator == 0.0 ? 0.0 : dotProduct / denominator;
     }
-
-    private record TransactionScore(Transaction transaction, double score) {}
 }

@@ -34,6 +34,32 @@ class CategoryTest {
     }
 
     @Test
+    void shouldThrowExceptionWhenNameIsBlank() {
+        assertThrows(IllegalArgumentException.class,
+                () -> Category.create("   ", TransactionType.EXPENSE));
+    }
+
+    @Test
+    void shouldThrowExceptionWhenNameIsTooLong() {
+        String name = "a".repeat(256);
+        assertThrows(IllegalArgumentException.class,
+                () -> Category.create(name, TransactionType.EXPENSE));
+    }
+
+    @Test
+    void shouldTrimNameOnCreation() {
+        Category category = Category.create("  Alimentação  ", TransactionType.EXPENSE);
+        assertEquals("Alimentação", category.getName());
+    }
+
+    @Test
+    void shouldTrimNameOnUpdate() {
+        Category category = Category.create("Food", TransactionType.EXPENSE);
+        category.updateName("  Alimentação  ");
+        assertEquals("Alimentação", category.getName());
+    }
+
+    @Test
     void shouldThrowExceptionWhenTypeIsNull() {
         assertThrows(NullPointerException.class,
                 () -> Category.create("Food", null));

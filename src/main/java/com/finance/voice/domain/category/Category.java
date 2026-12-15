@@ -7,14 +7,28 @@ import java.util.Objects;
 
 public class Category {
 
+    private static final int MAX_NAME_LENGTH = 255;
+
     private final CategoryId id;
     private String name;
     private TransactionType type;
 
     private Category(CategoryId id, String name, TransactionType type) {
         this.id = Objects.requireNonNull(id, "Id must not be null");
-        this.name = Objects.requireNonNull(name, "Name must not be null");
+        this.name = validateName(name);
         this.type = Objects.requireNonNull(type, "Type must not be null");
+    }
+
+    private static String validateName(String name) {
+        Objects.requireNonNull(name, "Name must not be null");
+        String trimmed = name.trim();
+        if (trimmed.isEmpty()) {
+            throw new IllegalArgumentException("Name must not be blank");
+        }
+        if (trimmed.length() > MAX_NAME_LENGTH) {
+            throw new IllegalArgumentException("Name must not exceed " + MAX_NAME_LENGTH + " characters");
+        }
+        return trimmed;
     }
 
     public static Category create(String name, TransactionType type) {
@@ -38,7 +52,7 @@ public class Category {
     }
 
     public void updateName(String name) {
-        this.name = Objects.requireNonNull(name, "Name must not be null");
+        this.name = validateName(name);
     }
 
     public void updateType(TransactionType type) {

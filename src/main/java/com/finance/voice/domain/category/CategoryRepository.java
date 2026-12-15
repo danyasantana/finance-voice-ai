@@ -12,6 +12,8 @@ public interface CategoryRepository {
 
     Optional<Category> findById(CategoryId id);
 
+    Optional<Category> findByNameIgnoreCaseAndType(String name, TransactionType type);
+
     List<Category> findAll();
 
     List<Category> findByType(TransactionType type);

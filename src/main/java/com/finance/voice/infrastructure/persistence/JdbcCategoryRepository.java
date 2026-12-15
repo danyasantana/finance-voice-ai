@@ -1,18 +1,32 @@
 package com.finance.voice.infrastructure.persistence;
 
+import com.finance.voice.application.exception.ConflictException;
+import com.finance.voice.application.exception.DuplicateCategoryNameException;
 import com.finance.voice.domain.category.Category;
 import com.finance.voice.domain.category.CategoryRepository;
 import com.finance.voice.domain.shared.CategoryId;
 import com.finance.voice.domain.transaction.TransactionType;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
+/**
+ * Adaptador JDBC legado.
+ *
+ * <p>Mantido temporariamente como rollback: só é ativado com
+ * {@code app.persistence=jdbc}. O adaptador padrão é o JPA.</p>
+ */
+@Deprecated(forRemoval = true)
 @Repository
+@ConditionalOnProperty(name = "app.persistence", havingValue = "jdbc")
 public class JdbcCategoryRepository implements CategoryRepository {
 
     private final JdbcTemplate jdbcTemplate;
@@ -38,11 +52,15 @@ public class JdbcCategoryRepository implements CategoryRepository {
                     type = EXCLUDED.type
                 """;
 
-        jdbcTemplate.update(sql,
-                category.getId().value(),
-                category.getName(),
-                category.getType().getCode()
-        );
+        try {
+            jdbcTemplate.update(sql,
+                    category.getId().value(),
+                    category.getName(),
+                    category.getType().getCode()
+            );
+        } catch (DuplicateKeyException e) {
+            throw new DuplicateCategoryNameException(category.getName(), category.getType());
+        }
 
         return category;
     }
@@ -51,6 +69,13 @@ public class JdbcCategoryRepository implements CategoryRepository {
     public Optional<Category> findById(CategoryId id) {
         String sql = "SELECT * FROM categories WHERE id = ?";
         List<Category> results = jdbcTemplate.query(sql, rowMapper, id.value());
+        return results.stream().findFirst();
+    }
+
+    @Override
+    public Optional<Category> findByNameIgnoreCaseAndType(String name, TransactionType type) {
+        String sql = "SELECT * FROM categories WHERE lower(name) = ? AND type = ? ORDER BY name";
+        List<Category> results = jdbcTemplate.query(sql, rowMapper, name.toLowerCase(Locale.ROOT), type.getCode());
         return results.stream().findFirst();
     }
 
@@ -69,7 +94,11 @@ public class JdbcCategoryRepository implements CategoryRepository {
     @Override
     public void deleteById(CategoryId id) {
         String sql = "DELETE FROM categories WHERE id = ?";
-        jdbcTemplate.update(sql, id.value());
+        try {
+            jdbcTemplate.update(sql, id.value());
+        } catch (DataIntegrityViolationException e) {
+            throw new ConflictException("Categoria em uso e não pode ser excluída");
+        }
     }
 
     @Override

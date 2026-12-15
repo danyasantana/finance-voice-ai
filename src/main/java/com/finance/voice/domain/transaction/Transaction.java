@@ -4,6 +4,7 @@ import com.finance.voice.domain.shared.CategoryId;
 import com.finance.voice.domain.shared.Money;
 import com.finance.voice.domain.shared.TransactionId;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Objects;
 
@@ -14,22 +15,30 @@ public class Transaction {
     private TransactionType type;
     private Money money;
     private String description;
+    private LocalDate transactionDate;
     private final LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
     private Transaction(TransactionId id, CategoryId categoryId, TransactionType type,
-                        Money money, String description, LocalDateTime createdAt, LocalDateTime updatedAt) {
+                        Money money, String description, LocalDate transactionDate,
+                        LocalDateTime createdAt, LocalDateTime updatedAt) {
         this.id = Objects.requireNonNull(id, "Id must not be null");
         this.categoryId = Objects.requireNonNull(categoryId, "CategoryId must not be null");
         this.type = Objects.requireNonNull(type, "Type must not be null");
         this.money = Objects.requireNonNull(money, "Money must not be null");
         this.description = description;
+        this.transactionDate = Objects.requireNonNull(transactionDate, "TransactionDate must not be null");
         this.createdAt = Objects.requireNonNull(createdAt, "CreatedAt must not be null");
         this.updatedAt = Objects.requireNonNull(updatedAt, "UpdatedAt must not be null");
     }
 
     public static Transaction create(CategoryId categoryId, TransactionType type,
                                      Money money, String description) {
+        return create(categoryId, type, money, description, LocalDate.now());
+    }
+
+    public static Transaction create(CategoryId categoryId, TransactionType type,
+                                     Money money, String description, LocalDate transactionDate) {
         LocalDateTime now = LocalDateTime.now();
         return new Transaction(
                 TransactionId.generate(),
@@ -37,14 +46,16 @@ public class Transaction {
                 type,
                 money,
                 description,
+                transactionDate,
                 now,
                 now
         );
     }
 
     public static Transaction withId(TransactionId id, CategoryId categoryId, TransactionType type,
-                                     Money money, String description, LocalDateTime createdAt, LocalDateTime updatedAt) {
-        return new Transaction(id, categoryId, type, money, description, createdAt, updatedAt);
+                                     Money money, String description, LocalDate transactionDate,
+                                     LocalDateTime createdAt, LocalDateTime updatedAt) {
+        return new Transaction(id, categoryId, type, money, description, transactionDate, createdAt, updatedAt);
     }
 
     public TransactionId getId() {
@@ -65,6 +76,10 @@ public class Transaction {
 
     public String getDescription() {
         return description;
+    }
+
+    public LocalDate getTransactionDate() {
+        return transactionDate;
     }
 
     public LocalDateTime getCreatedAt() {
@@ -92,6 +107,11 @@ public class Transaction {
 
     public void updateCategoryId(CategoryId categoryId) {
         this.categoryId = Objects.requireNonNull(categoryId, "CategoryId must not be null");
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    public void updateTransactionDate(LocalDate transactionDate) {
+        this.transactionDate = Objects.requireNonNull(transactionDate, "TransactionDate must not be null");
         this.updatedAt = LocalDateTime.now();
     }
 
@@ -124,6 +144,7 @@ public class Transaction {
                 ", type=" + type +
                 ", money=" + money +
                 ", description='" + description + '\'' +
+                ", transactionDate=" + transactionDate +
                 ", createdAt=" + createdAt +
                 ", updatedAt=" + updatedAt +
                 '}';

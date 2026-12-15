@@ -1,19 +1,26 @@
 package com.finance.voice.interfaces.rest.dto;
 
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 public record TransactionRequest(
+        @NotBlank(message = "tipo é obrigatório")
         String type,
+
+        @NotNull(message = "valor é obrigatório")
+        @DecimalMin(value = "0.0", inclusive = false, message = "valor deve ser positivo")
         BigDecimal amount,
+
         String description,
-        String categoryName
+
+        String categoryId,
+
+        String categoryName,
+
+        LocalDate transactionDate
 ) {
-    public TransactionRequest {
-        if (type == null || type.isBlank()) {
-            throw new IllegalArgumentException("Type must not be blank");
-        }
-        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("Amount must be positive");
-        }
-    }
 }

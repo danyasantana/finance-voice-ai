@@ -1,27 +1,30 @@
 package com.finance.voice.domain.transaction;
 
 import com.finance.voice.domain.shared.CategoryId;
+import com.finance.voice.domain.shared.PageResult;
 import com.finance.voice.domain.shared.TransactionId;
 
-import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
 public interface TransactionRepository {
 
-    Transaction save(Transaction transaction);
+    Transaction insert(Transaction transaction);
+
+    Transaction update(Transaction transaction);
 
     Optional<Transaction> findById(TransactionId id);
 
     List<Transaction> findAll();
 
-    List<Transaction> findByType(TransactionType type);
+    List<Transaction> findByTransactionDateBetween(LocalDate start, LocalDate end);
 
-    List<Transaction> findByCategoryId(CategoryId categoryId);
+    PageResult<Transaction> search(TransactionFilter filter, int page, int size);
 
-    List<Transaction> findByCreatedAtBetween(LocalDateTime start, LocalDateTime end);
+    List<Transaction> searchAll(TransactionFilter filter);
 
-    List<Transaction> findByDescriptionContaining(String description);
+    long countByCategoryId(CategoryId categoryId);
 
     void deleteById(TransactionId id);
 

@@ -3,19 +3,28 @@ spring:
     name: finance-voice-ai
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/finance_voice
-    username: admin
-    password: secret
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/finance_voice}
+    username: ${DB_USERNAME:admin}
+    password: ${DB_PASSWORD:secret}
     driver-class-name: org.postgresql.Driver
 
-  sql:
-    init:
-      mode: always
-      schema-locations: classpath:schema.sql
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    baseline-version: 1
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: false
 
   ai:
     ollama:
-      base-url: http://localhost:11434
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
       chat:
         options:
           model: llama3.2
@@ -27,7 +36,22 @@ spring:
         pull-model-strategy: when_missing
 
 server:
-  port: 8080
+  port: ${SERVER_PORT:8080}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+app:
+  persistence: ${APP_PERSISTENCE:jpa}
+  assistant:
+    # Tempo de vida de uma ação proposta pela IA antes de expirar.
+    pending-action-ttl: ${ASSISTANT_PENDING_ACTION_TTL:15m}
+  cors:
+    # Same-origin (Angular servido pelo Spring Boot) não precisa de CORS; manter localhost para dev.
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200,http://127.0.0.1:4200,http://localhost:8080,http://127.0.0.1:8080}
 
 management:
   endpoints:

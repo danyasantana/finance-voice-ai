@@ -26,6 +26,6 @@ public enum TransactionType {
                 return type;
             }
         }
-        throw new IllegalArgumentException("Unknown transaction type: " + code);
+        throw new IllegalArgumentException("Tipo de transação inválido: " + code);
     }
 }

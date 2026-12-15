@@ -1,26 +1,33 @@
 package com.finance.voice.infrastructure.ai.tools;
 
-import com.finance.voice.domain.category.Category;
-import com.finance.voice.domain.category.CategoryRepository;
+import com.finance.voice.domain.assistant.TransactionProposal;
+import com.finance.voice.domain.dashboard.CategoryExpense;
+import com.finance.voice.domain.dashboard.DashboardRepository;
+import com.finance.voice.domain.dashboard.DashboardTotals;
 import com.finance.voice.domain.shared.CategoryId;
 import com.finance.voice.domain.shared.Money;
-import com.finance.voice.domain.shared.TransactionId;
 import com.finance.voice.domain.transaction.Transaction;
 import com.finance.voice.domain.transaction.TransactionRepository;
 import com.finance.voice.domain.transaction.TransactionType;
+import com.finance.voice.infrastructure.ai.ProposalCollector;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.ai.chat.model.ToolContext;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class FinancialToolsTest {
@@ -29,10 +36,16 @@ class FinancialToolsTest {
     private TransactionRepository transactionRepository;
 
     @Mock
-    private CategoryRepository categoryRepository;
+    private DashboardRepository dashboardRepository;
 
-    @InjectMocks
+    private ProposalCollector proposalCollector;
     private FinancialTools financialTools;
+
+    @BeforeEach
+    void setUp() {
+        proposalCollector = new ProposalCollector();
+        financialTools = new FinancialTools(transactionRepository, dashboardRepository, proposalCollector);
+    }
 
     private Transaction createTestTransaction(BigDecimal amount, TransactionType type, String description) {
         return Transaction.create(
@@ -43,33 +56,73 @@ class FinancialToolsTest {
         );
     }
 
-    @Test
-    void shouldRegisterTransaction() {
-        CategoryId categoryId = CategoryId.generate();
-        Category category = Category.withId(categoryId, "Alimentação", TransactionType.EXPENSE);
-        when(categoryRepository.findAll()).thenReturn(List.of(category));
-
-        String result = financialTools.registerTransaction(
-                "EXPENSE",
-                new BigDecimal("50.00"),
-                "Almoço",
-                "Alimentação"
-        );
-
-        assertNotNull(result);
-        assertTrue(result.contains("Transação registrada com sucesso"));
-        verify(transactionRepository, times(1)).save(any(Transaction.class));
+    private ToolContext context(String sessionId) {
+        return new ToolContext(Map.of("sessionId", sessionId));
     }
 
     @Test
-    void shouldCheckBalance() {
-        Transaction income = createTestTransaction(new BigDecimal("1000"), TransactionType.INCOME, "Salário");
-        Transaction expense = createTestTransaction(new BigDecimal("500"), TransactionType.EXPENSE, "Aluguel");
-        when(transactionRepository.findAll()).thenReturn(List.of(income, expense));
+    void shouldProposeTransactionWithoutPersisting() {
+        String result = financialTools.proposeTransaction(
+                "EXPENSE",
+                new BigDecimal("50.00"),
+                "Almoço",
+                "Alimentação",
+                "2026-08-18",
+                context("s1"));
+
+        Optional<TransactionProposal> proposal = proposalCollector.drain("s1");
+
+        assertTrue(result.contains("aguardando confirmação"));
+        assertTrue(proposal.isPresent());
+        assertEquals(TransactionType.EXPENSE, proposal.get().type());
+        assertEquals(new BigDecimal("50.00"), proposal.get().amount());
+        assertEquals("Alimentação", proposal.get().categoryName());
+        assertEquals(LocalDate.of(2026, 8, 18), proposal.get().transactionDate());
+    }
+
+    @Test
+    void shouldDefaultProposalDateToToday() {
+        financialTools.proposeTransaction(
+                "INCOME", new BigDecimal("100.00"), "Freela", "Salário", null, context("s1"));
+
+        assertEquals(LocalDate.now(), proposalCollector.drain("s1").orElseThrow().transactionDate());
+    }
+
+    @Test
+    void shouldRejectUnknownTransactionType() {
+        String result = financialTools.proposeTransaction(
+                "OTHER", new BigDecimal("10.00"), "Teste", "Lazer", null, context("s1"));
+
+        assertTrue(result.contains("Não foi possível propor"));
+        assertFalse(proposalCollector.drain("s1").isPresent());
+    }
+
+    @Test
+    void shouldRejectNegativeAmount() {
+        String result = financialTools.proposeTransaction(
+                "EXPENSE", new BigDecimal("-1.00"), "Teste", "Lazer", null, context("s1"));
+
+        assertTrue(result.contains("Não foi possível propor"));
+        assertFalse(proposalCollector.drain("s1").isPresent());
+    }
+
+    @Test
+    void shouldRejectProposalWithoutSession() {
+        String result = financialTools.proposeTransaction(
+                "EXPENSE", new BigDecimal("10.00"), "Teste", "Lazer", null,
+                new ToolContext(Map.of()));
+
+        assertTrue(result.contains("Não foi possível vincular"));
+    }
+
+    @Test
+    void shouldCheckBalanceUsingDashboardTotals() {
+        when(dashboardRepository.overallTotals())
+                .thenReturn(new DashboardTotals(new BigDecimal("1000"), new BigDecimal("500")));
 
         String result = financialTools.checkBalance();
 
-        assertTrue(result.contains("Saldo atual"));
+        assertTrue(result.contains("Saldo atual: R$ 500"));
         assertTrue(result.contains("Receitas: R$ 1000"));
         assertTrue(result.contains("Despesas: R$ 500"));
     }
@@ -77,7 +130,7 @@ class FinancialToolsTest {
     @Test
     void shouldListTransactions() {
         Transaction transaction = createTestTransaction(new BigDecimal("100"), TransactionType.EXPENSE, "Café");
-        when(transactionRepository.findByCreatedAtBetween(any(LocalDateTime.class), any(LocalDateTime.class)))
+        when(transactionRepository.findByTransactionDateBetween(any(LocalDate.class), any(LocalDate.class)))
                 .thenReturn(List.of(transaction));
 
         String result = financialTools.listTransactions("2024-01-01", "2024-01-31");
@@ -88,7 +141,7 @@ class FinancialToolsTest {
 
     @Test
     void shouldReturnEmptyMessageWhenNoTransactions() {
-        when(transactionRepository.findByCreatedAtBetween(any(LocalDateTime.class), any(LocalDateTime.class)))
+        when(transactionRepository.findByTransactionDateBetween(any(LocalDate.class), any(LocalDate.class)))
                 .thenReturn(List.of());
 
         String result = financialTools.listTransactions("2024-01-01", "2024-01-31");
@@ -98,37 +151,29 @@ class FinancialToolsTest {
 
     @Test
     void shouldGetMonthlySummary() {
-        Transaction income = createTestTransaction(new BigDecimal("5000"), TransactionType.INCOME, "Salário");
-        Transaction expense = createTestTransaction(new BigDecimal("1000"), TransactionType.EXPENSE, "Aluguel");
-        when(transactionRepository.findByCreatedAtBetween(any(LocalDateTime.class), any(LocalDateTime.class)))
-                .thenReturn(List.of(income, expense));
+        LocalDate start = LocalDate.of(2024, 1, 1);
+        LocalDate end = LocalDate.of(2024, 1, 31);
+        when(transactionRepository.findByTransactionDateBetween(start, end))
+                .thenReturn(List.of(createTestTransaction(
+                        new BigDecimal("100"), TransactionType.EXPENSE, "Aluguel")));
+        when(dashboardRepository.totalsBetween(start, end))
+                .thenReturn(new DashboardTotals(new BigDecimal("5000"), new BigDecimal("1000")));
+        when(dashboardRepository.expenseByCategoryBetween(start, end))
+                .thenReturn(List.of(new CategoryExpense(
+                        CategoryId.generate(), "Moradia", new BigDecimal("1000"))));
 
         String result = financialTools.getMonthlySummary("2024-01");
 
         assertTrue(result.contains("Resumo financeiro de 2024-01"));
         assertTrue(result.contains("Receitas: R$ 5000"));
         assertTrue(result.contains("Despesas: R$ 1000"));
+        assertTrue(result.contains("Moradia: R$ 1000"));
     }
 
     @Test
-    void shouldDeleteTransaction() {
-        TransactionId transactionId = TransactionId.generate();
-        when(transactionRepository.existsById(transactionId)).thenReturn(true);
+    void shouldRejectInvalidMonth() {
+        String result = financialTools.getMonthlySummary("2024-13");
 
-        String result = financialTools.deleteTransaction(transactionId.toString());
-
-        assertTrue(result.contains("Transação removida com sucesso"));
-        verify(transactionRepository, times(1)).deleteById(transactionId);
-    }
-
-    @Test
-    void shouldReturnErrorMessageWhenDeletingNonExistentTransaction() {
-        TransactionId transactionId = TransactionId.generate();
-        when(transactionRepository.existsById(transactionId)).thenReturn(false);
-
-        String result = financialTools.deleteTransaction(transactionId.toString());
-
-        assertTrue(result.contains("Transação não encontrada"));
-        verify(transactionRepository, never()).deleteById(any());
+        assertTrue(result.contains("Mês inválido"));
     }
 }

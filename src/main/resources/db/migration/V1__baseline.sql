@@ -1,12 +1,14 @@
--- Categories table
-CREATE TABLE IF NOT EXISTS categories (
+-- V1: baseline do schema existente (Finance Voice AI)
+-- Em bancos já criados, o Flyway usa baseline-on-migrate e marca esta versão
+-- sem executá-la. Em bancos novos, este script cria tudo do zero.
+
+CREATE TABLE categories (
     id UUID PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     type VARCHAR(20) NOT NULL CHECK (type IN ('INCOME', 'EXPENSE'))
 );
 
--- Transactions table
-CREATE TABLE IF NOT EXISTS transactions (
+CREATE TABLE transactions (
     id UUID PRIMARY KEY,
     category_id UUID NOT NULL REFERENCES categories(id),
     type VARCHAR(20) NOT NULL CHECK (type IN ('INCOME', 'EXPENSE')),
@@ -17,12 +19,10 @@ CREATE TABLE IF NOT EXISTS transactions (
     updated_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
--- Indexes
-CREATE INDEX IF NOT EXISTS idx_transactions_category_id ON transactions(category_id);
-CREATE INDEX IF NOT EXISTS idx_transactions_type ON transactions(type);
-CREATE INDEX IF NOT EXISTS idx_transactions_created_at ON transactions(created_at);
+CREATE INDEX idx_transactions_category_id ON transactions(category_id);
+CREATE INDEX idx_transactions_type ON transactions(type);
+CREATE INDEX idx_transactions_created_at ON transactions(created_at);
 
--- Seed data
 INSERT INTO categories (id, name, type) VALUES
     ('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'Alimentação', 'EXPENSE'),
     ('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', 'Transporte', 'EXPENSE'),
