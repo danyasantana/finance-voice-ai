@@ -46,7 +46,6 @@ springdoc:
     path: /swagger-ui.html
 
 app:
-  persistence: ${APP_PERSISTENCE:jpa}
   assistant:
     # Tempo de vida de uma ação proposta pela IA antes de expirar.
     pending-action-ttl: ${ASSISTANT_PENDING_ACTION_TTL:15m}

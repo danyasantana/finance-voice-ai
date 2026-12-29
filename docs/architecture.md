@@ -1,7 +1,7 @@
 # Arquitetura — Finance Voice AI
 
 > Documento vivo. Toda nova funcionalidade deve seguir as regras abaixo.
-> Contrato HTTP em [`api.md`](api.md); decisões de produto em `writing-block.md`.
+> Contrato HTTP em [`api.md`](api.md).
 
 ## Visão em camadas
 
@@ -89,7 +89,7 @@ Todas são tratadas em `interfaces/rest/GlobalExceptionHandler`, que devolve o `
 
 ## Frontend Angular
 
-- Cutover F10: build do Angular em `frontend/dist/.../browser` é copiado para `src/main/resources/static` e servido pelo Spring Boot (`SpaFallbackConfig` faz forward das rotas SPA para `index.html`). A SPA vanilla anterior está em `src/main/resources/vanilla-spa-backup/`.
+- Cutover F10: o `Dockerfile` copia o build do Angular (`frontend/dist/.../browser`) para `src/main/resources/static` dentro da imagem e o Spring Boot serve a SPA (`SpaFallbackConfig` faz forward das rotas SPA para `index.html`). A SPA vanilla e o backup em `vanilla-spa-backup/` foram removidos do código (disponíveis apenas no histórico Git).
 - `frontend/src/styles/` concentra o design system: `_tokens.scss` (paleta Dark Fintech + tema claro), reset, base, primitivos de componente e mixins. Nenhuma cor ou espaçamento deve ser repetido fora dos tokens.
 - `layouts/main-layout/` é o shell autenticado por sessão única: sidebar agrupada, topbar, outlet e rodapé de status. Em telas pequenas a sidebar vira off-canvas com backdrop e fechamento por `Escape`.
 - `features/` tem uma pasta lazy por área (`dashboard`, `assistant`, `transactions`, `categories`, `reports`, `settings`). Rotas usam `loadComponent` e títulos próprios; rota desconhecida redireciona para `/dashboard`.

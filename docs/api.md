@@ -5,7 +5,7 @@
 > Swagger UI: `GET /swagger-ui.html`.
 >
 > Este documento é a referência do frontend Angular. Ele é atualizado a cada PR que
-> altera o contrato. O `writing-block.md` continua sendo o guia de produto e estilo.
+> altera o contrato.
 
 ## Convenções
 

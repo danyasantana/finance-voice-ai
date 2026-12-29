@@ -6,7 +6,6 @@ import com.finance.voice.domain.category.Category;
 import com.finance.voice.domain.category.CategoryRepository;
 import com.finance.voice.domain.shared.CategoryId;
 import com.finance.voice.domain.transaction.TransactionType;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,7 +14,6 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-@ConditionalOnProperty(name = "app.persistence", havingValue = "jpa", matchIfMissing = true)
 public class CategoryJpaAdapter implements CategoryRepository {
 
     private final CategoryJpaRepository repository;

@@ -9,7 +9,6 @@ import com.finance.voice.domain.shared.TransactionId;
 import com.finance.voice.domain.transaction.Transaction;
 import com.finance.voice.domain.transaction.TransactionFilter;
 import com.finance.voice.domain.transaction.TransactionRepository;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -22,7 +21,6 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-@ConditionalOnProperty(name = "app.persistence", havingValue = "jpa", matchIfMissing = true)
 public class TransactionJpaAdapter implements TransactionRepository {
 
     private static final Sort DEFAULT_SORT = Sort.by(
