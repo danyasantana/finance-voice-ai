@@ -2,13 +2,14 @@
 
 API inteligente de orçamento financeiro com Spring Boot e Spring AI
 
-Assistente de IA que interpreta comandos de voz para gerenciar suas finanças —
-registrar despesas, consultar saldos e obter relatórios mensais, tudo por conversa.
-Utiliza Ollama (LLMs 100% locais) com custo zero em APIs externas.
+Assistente de IA que interpreta comandos de texto e voz para gerenciar suas finanças —
+propor receitas/despesas (com confirmação explícita), consultar saldos e obter relatórios
+mensais. Utiliza Ollama (LLMs 100% locais) com custo zero em APIs externas, sem tokens ou
+assinaturas pagas.
 
 ## 📋 Visão Geral
 
-Sistema completo de orçamento financeiro que interpreta comandos de voz, transforma áudio em texto, executa funções reais e gera respostas áudio. Utiliza 100% de providers gratuitos (Ollama local).
+Sistema de orçamento pessoal single-user (sem login, porém exposto apenas em `127.0.0.1` por padrão). O frontend é Angular 22 e a voz usa Web Speech API do navegador (gratuita, no cliente). Nenhuma escrita financeira feita pela IA é persistida sem confirmação do usuário.
 
 ## 🚀 Funcionalidades Spring AI
 
@@ -19,15 +20,19 @@ Sistema completo de orçamento financeiro que interpreta comandos de voz, transf
 | **Text to Image** | ⏳ | Geração de imagens (fase futura) |
 | **Audio Transcription** | ✅ | Transcrição via Web Speech API |
 | **Text to Speech** | ✅ | Síntese via Web Speech API |
-| **Moderation** | ✅ | Filtragem de conteúdo ofensivo |
+| **Moderation** | ✅ | Moderação explícita sob demanda (não filtra chat/voz automaticamente) |
 
 ## 🛠 Stack Tecnológica
 
-- **Backend:** Java 21, Spring Boot 3.4.1, Spring AI 1.0.0, Spring Data JPA (Hibernate)
+- **Backend:** Java 21, Spring Boot 3.4.13, Spring AI 1.0.0, Spring Data JPA (Hibernate)
 - **Database:** PostgreSQL 16
-- **AI Provider:** Ollama (100% gratuito e local)
-- **Frontend:** Vanilla HTML/CSS/JavaScript (atual) + Angular 22 (migração em andamento)
+- **AI Provider:** Ollama (100% gratuito e local: `llama3.2` e `nomic-embed-text`)
+- **Frontend:** Angular 22 (standalone, signals, zoneless), Node.js 24
 - **Arquitetura:** DDD + Clean Architecture + SOLID
+
+> **Suporte do Spring Boot:** usamos `3.4.13` (último patch da linha 3.4.x), mas a linha
+> Spring Boot 3.4.x está fora do suporte OSS — não recebe mais correções de segurança
+> gratuitas. A migração para Spring Boot 4.1 está planejada em PR separado.
 
 ## 📁 Estrutura do Projeto
 
@@ -65,8 +70,7 @@ src/main/java/com/finance/voice/
 │   │   └── CorsConfig.java
 │   └── persistence/
 │       ├── jpa/ (adaptadores, entidades e repositórios JPA — padrão)
-│       ├── JdbcCategoryRepository.java (legado/rollback)
-│       └── JdbcTransactionRepository.java (legado/rollback)
+│       └── Jdbc*Repository.java (consultas SQL diretas de dashboard, relatórios, histórico e ações pendentes)
 └── interfaces/
     └── rest/
         ├── CategoryController.java
@@ -79,68 +83,67 @@ src/main/java/com/finance/voice/
         └── dto/
 ```
 
-O frontend Angular fica em `frontend/` e roda em paralelo na porta `4200`. A SPA
-vanilla atual continua em `src/main/resources/static/` até o cutover da F10.
+O frontend Angular fica em `frontend/` e roda em paralelo na porta `4200`. O Dockerfile empacota o build Angular dentro do jar; para rodar localmente sem Docker, use `./mvnw spring-boot:run` (API) + `npm start` no `frontend/`.
 
 ## 🏃 Como Executar
 
 ### Pré-requisitos
-- Java 21
-- Docker e Docker Compose
-- Ollama instalado
+- Java 21 (para rodar o backend fora do Docker)
+- Node.js 24 LTS (para rodar o Angular fora do Docker)
+- Docker e Docker Compose (plugin `docker compose`)
+- Todos os binds publicados pelo `docker-compose.yml` ficam restritos a `127.0.0.1`.
 
-### 1. Iniciar Infraestrutura
+### Opção A — Tudo no Docker (abre a interface Angular já empacotada)
 ```bash
-docker-compose up -d
+docker compose up -d --build
 ```
 
-> **Porta 5432 ocupada:** o projeto usa `localhost:5432` por padrão. Se você tem um
-> PostgreSQL local (por exemplo, Homebrew `postgresql@14`), pare-o antes de subir o container:
->
-> ```bash
-> brew services stop postgresql@14
-> ```
->
-> Para conferir quem está escutando na porta: `lsof -nP -iTCP:5432 -sTCP:LISTEN`.
-> O app dentro do Docker Compose usa `postgres:5432` pela rede interna, então essa
-> configuração só afeta a execução do backend direto na máquina host.
+Acesse **http://localhost:8080** — o container faz o build do Angular, copia o bundle
+para dentro do jar e o Spring Boot serve a SPA (com fallback de rotas) e a API na mesma porta.
 
-### 2. Baixar Modelos Ollama
-```bash
-ollama pull llama3.2
-ollama pull nomic-embed-text
-```
+- PostgreSQL: `127.0.0.1:5432`
+- Ollama: `127.0.0.1:11434`
+- App: `127.0.0.1:8080` (dentro do container o Spring escuta em `0.0.0.0` via `SERVER_ADDRESS=0.0.0.0`, sem expor fora da máquina por causa do bind do Compose)
 
-### 3. Executar Aplicação
-```bash
-./mvnw spring-boot:run
-```
+Para parar: `docker compose down` (adicione `-v` apenas se quiser apagar os volumes de dados/modelos).
 
-As credenciais e URLs podem ser sobrescritas por variáveis de ambiente
-(`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `OLLAMA_BASE_URL`, `SERVER_PORT`,
-`CORS_ALLOWED_ORIGINS`). Veja o modelo em [`.env.example`](.env.example) — nunca
-versione o `.env` real.
+### Opção B — Desenvolvimento local (backend e frontend separados)
+1. Suba apenas a infraestrutura:
+   ```bash
+   docker compose up -d postgres ollama
+   ```
+   > **Porta 5432 ocupada:** se você tem PostgreSQL local (ex.: Homebrew), pare-o antes
+   > (`brew services stop postgresql@14`) ou confira com `lsof -nP -iTCP:5432 -sTCP:LISTEN`.
 
-### 4. Acessar aplicação (Angular servido pelo Spring Boot)
-```
-http://localhost:8080
-```
+2. Baixe os modelos no Ollama (se estiver usando o Ollama da sua máquina, sem container):
+   ```bash
+   ollama pull llama3.2
+   ollama pull nomic-embed-text
+   ```
+   No Compose, o Spring AI também baixa modelos ausentes automaticamente (`pull-model-strategy: when_missing`).
 
-O build Angular é servido pelo backend no mesmo jar (SPA fallback). A SPA vanilla antiga foi preservada como backup em `src/main/resources/vanilla-spa-backup/`.
+3. Backend (API em `http://127.0.0.1:8080`):
+   ```bash
+   ./mvnw spring-boot:run
+   ```
+   Por segurança no modo local (single-user, sem login), `server.address` usa `127.0.0.1` por padrão (`SERVER_ADDRESS`). Não é recomendado expor em `0.0.0.0`.
 
-### 5. Frontend Angular em modo desenvolvimento
-Requer Node.js 24 LTS. Em outro terminal:
+4. Frontend Angular em outro terminal:
+   ```bash
+   cd frontend
+   npm ci
+   npm start
+   ```
+   Acesse **http://localhost:4200** (ou `http://127.0.0.1:4200`) — o dev server faz proxy de `/api` e `/actuator` para `127.0.0.1:8080`.
 
-```bash
-cd frontend
-npm ci
-npm start
-```
+> **Por que `http://localhost:8080` pode não abrir a tela no modo local?**
+> O repositório não versiona mais uma SPA em `src/main/resources/static/`. Quem empacota
+> o Angular no jar é o `Dockerfile` (ou uma cópia manual de `frontend/dist/finance-voice-web/browser/`
+> para `target/classes/static/` antes de rodar). Para desenvolvimento local, abra `http://localhost:4200`.
 
-- `http://localhost:4200` — Angular com proxy para `/api` e `/actuator`.
-- `http://localhost:8080` — mesmo backend (Angular buildado + API).
-
-Áreas conectadas à API real: transações (F3), categorias (F4), dashboard (F5), relatórios (F6), assistente (F7) e configurações/ferramentas de IA (F9), com confirmação antes de persistir ações e voz via Web Speech API (quando suportada pelo navegador). Tema salvo em `finance-voice.theme` (padrão escuro).
+Variáveis de ambiente (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `OLLAMA_BASE_URL`, `SERVER_PORT`,
+`SERVER_ADDRESS`, `CORS_ALLOWED_ORIGINS`) podem sobrescrever os padrões — veja [`.env.example`](.env.example)
+e nunca versione o `.env` real.
 
 ## 📡 API Endpoints
 
@@ -175,7 +178,7 @@ npm start
 - `POST /api/v1/embedding/search` - Busca semântica (`transaction` + `score`)
 
 ### Moderation
-- `POST /api/v1/moderation/check` - Moderação explícita (`categories` como array)
+- `POST /api/v1/moderation/check` - Moderação explícita sob demanda (`categories` como array). **Não é chamada automaticamente** pelo chat nem pela voz; o texto enviado a esses fluxos segue direto ao modelo.
 
 ### Settings
 - `GET /api/v1/settings/ai` - Provedor e modelos de IA ativos
@@ -192,11 +195,11 @@ O schema é versionado com Flyway em `src/main/resources/db/migration`. Em banco
 já existentes, o Flyway aplica `baseline-on-migrate` (versão 1) e preserva os dados;
 em bancos novos, o `V1__baseline.sql` cria schema e categorias iniciais.
 
-A persistência usa Spring Data JPA/Hibernate com `ddl-auto: validate`: o Flyway é a
-fonte da verdade do schema. Para usar o adaptador JDBC antigo como rollback
-temporário, defina `APP_PERSISTENCE=jdbc`.
+A persistência de escrita usa Spring Data JPA/Hibernate com `ddl-auto: validate`: o
+Flyway é a fonte da verdade do schema. Consultas analíticas/leitura (dashboard,
+relatórios, histórico e ações pendentes) usam `JdbcTemplate` diretamente.
 
-## 🧪 Testes
+## 🧪 Testes e CI
 
 ```bash
 ./mvnw verify
@@ -206,6 +209,10 @@ npm run lint
 npm run test:ci
 npm run build
 ```
+
+O projeto inclui GitHub Actions gratuita (`.github/workflows/ci.yml`) com jobs separados
+para backend (`./mvnw -B verify`) e frontend (Node 24: `npm ci`, lint, testes e build)
+em pushes para `main` e pull requests.
 
 ## 📚 Arquitetura
 
@@ -221,13 +228,12 @@ npm run build
 
 ## 🔧 Tool Calling (FinancialTools)
 
-5 ferramentas registradas para a IA:
+Ferramentas registradas para a IA (somente leitura/proposta; nenhuma persiste diretamente):
 
-1. `registerTransaction` - Registra receita/despesa
+1. `proposeTransaction` - Propõe receita/despesa (gera ação pendente; só executa após confirmação explícita do usuário via `/api/v1/chat/actions/{id}/confirm`)
 2. `checkBalance` - Consulta saldo
 3. `listTransactions` - Lista por período
 4. `getMonthlySummary` - Resumo mensal
-5. `deleteTransaction` - Remove transação
 
 ## 📝 Licença
 
