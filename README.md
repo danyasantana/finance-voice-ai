@@ -7,6 +7,8 @@ propor receitas/despesas (com confirmação explícita), consultar saldos e obte
 mensais. Utiliza Ollama (LLMs 100% locais) com custo zero em APIs externas, sem tokens ou
 assinaturas pagas.
 
+![Finance Voice AI — Dashboard Angular](docs/screenshots/finance-voice-ai-1-dashboard-desktop-dark.png)
+
 ## 📋 Visão Geral
 
 Sistema de orçamento pessoal single-user (sem login, porém exposto apenas em `127.0.0.1` por padrão). O frontend é Angular 22 e a voz usa Web Speech API do navegador (gratuita, no cliente). Nenhuma escrita financeira feita pela IA é persistida sem confirmação do usuário.
