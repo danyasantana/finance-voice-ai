@@ -18,6 +18,9 @@ RUN mvn package -DskipTests -B
 # Runtime stage
 FROM eclipse-temurin:21-jre-jammy
 WORKDIR /app
+RUN groupadd --system app && useradd --system --gid app --home /app --shell /usr/sbin/nologin app
 COPY --from=build /app/target/*.jar app.jar
+RUN chown app:app app.jar
+USER app
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]
