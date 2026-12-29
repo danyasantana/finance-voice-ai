@@ -43,6 +43,9 @@ class TransactionServiceTest {
     @Mock
     private CategoryService categoryService;
 
+    @Mock
+    private com.finance.voice.application.embedding.EmbeddingSearchPort embeddingSearchPort;
+
     @InjectMocks
     private TransactionService transactionService;
 
@@ -133,6 +136,7 @@ class TransactionServiceTest {
         ArgumentCaptor<Transaction> captor = ArgumentCaptor.forClass(Transaction.class);
         verify(transactionRepository).insert(captor.capture());
         assertEquals(0, new BigDecimal("5000.00").compareTo(captor.getValue().getMoney().amount()));
+        verify(embeddingSearchPort).evictTransaction(captor.getValue().getId().toString());
     }
 
     @Test
@@ -244,6 +248,7 @@ class TransactionServiceTest {
         assertEquals(0, new BigDecimal("99.90").compareTo(view.amount()));
         assertEquals(LocalDate.of(2024, 3, 5), view.transactionDate());
         verify(transactionRepository).update(existing);
+        verify(embeddingSearchPort).evictTransaction(existing.getId().toString());
     }
 
     @Test
@@ -279,6 +284,7 @@ class TransactionServiceTest {
         transactionService.delete(id);
 
         verify(transactionRepository).deleteById(id);
+        verify(embeddingSearchPort).evictTransaction(id.toString());
     }
 
     @Test

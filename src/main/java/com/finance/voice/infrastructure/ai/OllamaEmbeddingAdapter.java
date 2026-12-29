@@ -2,6 +2,8 @@ package com.finance.voice.infrastructure.ai;
 
 import com.finance.voice.application.embedding.EmbeddingMatch;
 import com.finance.voice.application.embedding.EmbeddingSearchPort;
+import com.finance.voice.domain.category.CategoryRepository;
+import com.finance.voice.domain.shared.CategoryId;
 import com.finance.voice.domain.transaction.Transaction;
 import com.finance.voice.domain.transaction.TransactionRepository;
 import org.slf4j.Logger;
@@ -12,12 +14,15 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Adaptador de busca semântica com embeddings locais do Ollama.
  *
- * <p>Mantém a paridade atual: cada transação é vetorizada a cada consulta e a
- * similaridade é calculada em memória. pgvector fica como evolução futura.</p>
+ * <p>Calcula similaridade em memória (sem pgvector) e mantém cache por transação
+ * para evitar re-embed de tudo a cada consulta. O cache é invalidado em
+ * criação/edição/exclusão de transação.</p>
  */
 @Service
 public class OllamaEmbeddingAdapter implements EmbeddingSearchPort {
@@ -26,10 +31,16 @@ public class OllamaEmbeddingAdapter implements EmbeddingSearchPort {
 
     private final EmbeddingModel embeddingModel;
     private final TransactionRepository transactionRepository;
+    private final CategoryRepository categoryRepository;
+    private final Map<String, float[]> cache = new ConcurrentHashMap<>();
 
-    public OllamaEmbeddingAdapter(EmbeddingModel embeddingModel, TransactionRepository transactionRepository) {
+    public OllamaEmbeddingAdapter(
+            EmbeddingModel embeddingModel,
+            TransactionRepository transactionRepository,
+            CategoryRepository categoryRepository) {
         this.embeddingModel = embeddingModel;
         this.transactionRepository = transactionRepository;
+        this.categoryRepository = categoryRepository;
     }
 
     @Override
@@ -45,7 +56,7 @@ public class OllamaEmbeddingAdapter implements EmbeddingSearchPort {
 
         List<EmbeddingMatch> scoredTransactions = new ArrayList<>();
         for (Transaction transaction : allTransactions) {
-            float[] transactionEmbedding = embeddingModel.embed(buildTransactionText(transaction));
+            float[] transactionEmbedding = embeddingFor(transaction);
             scoredTransactions.add(new EmbeddingMatch(
                     transaction, cosineSimilarity(queryEmbedding, transactionEmbedding)));
         }
@@ -56,14 +67,40 @@ public class OllamaEmbeddingAdapter implements EmbeddingSearchPort {
                 .toList();
     }
 
+    @Override
+    public void evictTransaction(String transactionId) {
+        if (transactionId != null) {
+            cache.remove(transactionId);
+        }
+    }
+
+    private float[] embeddingFor(Transaction transaction) {
+        String key = transaction.getId().toString();
+        return cache.computeIfAbsent(key, ignored -> embeddingModel.embed(buildTransactionText(transaction)));
+    }
+
     private String buildTransactionText(Transaction transaction) {
         StringBuilder sb = new StringBuilder();
         sb.append(transaction.getType().getDescription());
         sb.append(" de R$ ").append(transaction.getMoney().amount().toPlainString());
-        if (transaction.getDescription() != null) {
+        sb.append(" em ").append(transaction.getTransactionDate());
+        String categoryName = resolveCategoryName(transaction.getCategoryId());
+        if (categoryName != null && !categoryName.isBlank()) {
+            sb.append(" na categoria ").append(categoryName);
+        }
+        if (transaction.getDescription() != null && !transaction.getDescription().isBlank()) {
             sb.append(" - ").append(transaction.getDescription());
         }
         return sb.toString();
+    }
+
+    private String resolveCategoryName(CategoryId categoryId) {
+        if (categoryId == null) {
+            return null;
+        }
+        return categoryRepository.findById(categoryId)
+                .map(category -> category.getName())
+                .orElse(null);
     }
 
     private double cosineSimilarity(float[] a, float[] b) {

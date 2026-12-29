@@ -9,4 +9,6 @@ import java.util.List;
 public interface EmbeddingSearchPort {
 
     List<EmbeddingMatch> search(String query, int topK);
+
+    void evictTransaction(String transactionId);
 }

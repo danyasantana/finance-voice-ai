@@ -1,6 +1,7 @@
 package com.finance.voice.application.transaction;
 
 import com.finance.voice.application.category.CategoryService;
+import com.finance.voice.application.embedding.EmbeddingSearchPort;
 import com.finance.voice.application.exception.NotFoundException;
 import com.finance.voice.domain.category.Category;
 import com.finance.voice.domain.shared.CategoryId;
@@ -13,6 +14,8 @@ import com.finance.voice.domain.transaction.TransactionRepository;
 import com.finance.voice.domain.transaction.TransactionType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -33,10 +36,15 @@ public class TransactionService {
 
     private final TransactionRepository transactionRepository;
     private final CategoryService categoryService;
+    private final EmbeddingSearchPort embeddingSearchPort;
 
-    public TransactionService(TransactionRepository transactionRepository, CategoryService categoryService) {
+    public TransactionService(
+            TransactionRepository transactionRepository,
+            CategoryService categoryService,
+            EmbeddingSearchPort embeddingSearchPort) {
         this.transactionRepository = transactionRepository;
         this.categoryService = categoryService;
+        this.embeddingSearchPort = embeddingSearchPort;
     }
 
     public PageResult<TransactionView> list(TransactionFilter filter, int page, int size) {
@@ -80,6 +88,7 @@ public class TransactionService {
         );
 
         transactionRepository.insert(transaction);
+        evictEmbeddingCacheAfterCommit(transaction.getId().toString());
         return TransactionView.from(transaction, category.getName());
     }
 
@@ -99,6 +108,7 @@ public class TransactionService {
         }
 
         transactionRepository.update(transaction);
+        evictEmbeddingCacheAfterCommit(id.toString());
         return TransactionView.from(transaction, category.getName());
     }
 
@@ -108,6 +118,20 @@ public class TransactionService {
             throw new NotFoundException("Transação não encontrada: " + id);
         }
         transactionRepository.deleteById(id);
+        evictEmbeddingCacheAfterCommit(id.toString());
+    }
+
+    private void evictEmbeddingCacheAfterCommit(String transactionId) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    embeddingSearchPort.evictTransaction(transactionId);
+                }
+            });
+        } else {
+            embeddingSearchPort.evictTransaction(transactionId);
+        }
     }
 
     private Transaction find(TransactionId id) {
