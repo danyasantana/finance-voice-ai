@@ -116,6 +116,22 @@ class FinancialToolsTest {
     }
 
     @Test
+    void shouldDetectMultipleProposalsInSameTurn() {
+        ToolContext context = context("s1");
+
+        financialTools.proposeTransaction(
+                "EXPENSE", new BigDecimal("50.00"), "Mercado", "Alimentação", "2026-08-18", context);
+        financialTools.proposeTransaction(
+                "EXPENSE", new BigDecimal("20.00"), "Uber", "Transporte", "2026-08-18", context);
+
+        assertTrue(proposalCollector.hasMultiple("s1"));
+        assertTrue(proposalCollector.drain("s1").isEmpty());
+
+        proposalCollector.discard("s1");
+        assertFalse(proposalCollector.hasMultiple("s1"));
+    }
+
+    @Test
     void shouldCheckBalanceUsingDashboardTotals() {
         when(dashboardRepository.overallTotals())
                 .thenReturn(new DashboardTotals(new BigDecimal("1000"), new BigDecimal("500")));

@@ -12,8 +12,9 @@ import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Adaptador de conversa com o Ollama via Spring AI.
@@ -36,9 +37,17 @@ public class ChatService implements AiChatPort {
             - Não invente valores, categorias ou transações inexistentes.
             """;
 
+    private static final int MAX_SESSIONS = 200;
+
     private final ChatClient chatClient;
     private final ProposalCollector proposalCollector;
-    private final Map<String, MessageWindowChatMemory> chatMemories = new ConcurrentHashMap<>();
+    private final Map<String, MessageWindowChatMemory> chatMemories =
+            Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, MessageWindowChatMemory> eldest) {
+                    return size() > MAX_SESSIONS;
+                }
+            });
 
     public ChatService(
             ChatClient.Builder chatClientBuilder,
@@ -76,6 +85,15 @@ public class ChatService implements AiChatPort {
 
             log.debug("Chat response ready for session {} ({} chars)",
                     sessionId, response == null ? 0 : response.length());
+
+            if (proposalCollector.hasMultiple(sessionId)) {
+                proposalCollector.discard(sessionId);
+                return new AiChatReply(
+                        "Identifiquei mais de uma operação na mesma mensagem. " +
+                        "Por segurança, registre uma operação por vez. " +
+                        "Qual delas você quer registrar primeiro?",
+                        null);
+            }
 
             return new AiChatReply(response, proposalCollector.drain(sessionId).orElse(null));
         } finally {
