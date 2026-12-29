@@ -92,6 +92,6 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleGeneral(Exception e) {
         log.error("Unexpected error", e);
         return ResponseEntity.internalServerError()
-                .body(ErrorResponse.of("Erro interno", e.getMessage()));
+                .body(ErrorResponse.of("Erro interno", "Ocorreu um erro inesperado. Tente novamente."));
     }
 }
