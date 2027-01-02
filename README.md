@@ -13,16 +13,16 @@ assinaturas pagas.
 
 Sistema de orçamento pessoal single-user (sem login, porém exposto apenas em `127.0.0.1` por padrão). O frontend é Angular 22 e a voz usa Web Speech API do navegador (gratuita, no cliente). Nenhuma escrita financeira feita pela IA é persistida sem confirmação do usuário.
 
-## 🚀 Funcionalidades Spring AI
+## 🚀 Funcionalidades de IA
 
 | Feature | Status | Descrição |
 |---------|--------|-----------|
-| **Chat Completion** | ✅ | Conversa com IA usando Ollama (llama3.2) e confirmação de operações |
-| **Embedding** | ✅ | Busca semântica de transações |
+| **Chat Completion (Spring AI + Ollama)** | ✅ | Conversa com IA local (`llama3.2`) e confirmação explícita antes de gravar operações |
+| **Embedding (Spring AI + Ollama)** | ✅ | Busca semântica de transações com `nomic-embed-text` |
 | **Text to Image** | ⏳ | Geração de imagens (fase futura) |
-| **Audio Transcription** | ✅ | Transcrição via Web Speech API |
-| **Text to Speech** | ✅ | Síntese via Web Speech API |
-| **Moderation** | ✅ | Moderação explícita sob demanda (não filtra chat/voz automaticamente) |
+| **Transcrição de áudio (voz)** | ✅ | Captura/transcrição no navegador via Web Speech API (cliente) |
+| **Síntese de voz** | ✅ | Leitura de respostas no navegador via Web Speech API (cliente) |
+| **Moderação** | ✅ | Moderação explícita sob demanda (não filtra chat/voz automaticamente) |
 
 ## 🛠 Stack Tecnológica
 
@@ -202,6 +202,9 @@ Flyway é a fonte da verdade do schema. Consultas analíticas/leitura (dashboard
 relatórios, histórico e ações pendentes) usam `JdbcTemplate` diretamente.
 
 ## 🧪 Testes e CI
+
+- **Backend (JUnit/Mockito, `./mvnw verify`):** 205 testes.
+- **Frontend (Vitest, `npm run test:ci`):** 41 testes em 10 arquivos.
 
 ```bash
 ./mvnw verify
